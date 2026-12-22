@@ -1,0 +1,347 @@
+import { useState } from 'react';
+import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
+import { auditListing, AuditInput, AuditSummary } from '../utils/auditLogic';
+
+export default function AuditTool() {
+  const [input, setInput] = useState<AuditInput>({
+    title: '',
+    description: '',
+    photoCount: 0,
+    price: '',
+    hasPriceJustification: false,
+    hasUniquePhoto: false,
+    hasCompetitorAnalysis: false,
+  });
+
+  const [result, setResult] = useState<AuditSummary | null>(null);
+  const [expandedItems, setExpandedItems] = useState<Set<number>>(new Set());
+
+  const handleAudit = () => {
+    if (!input.title.trim() && !input.description.trim()) {
+      return;
+    }
+    const auditResult = auditListing(input);
+    setResult(auditResult);
+    // Развернуть все проваленные пункты
+    const failed = new Set<number>();
+    auditResult.results.forEach((r, i) => {
+      if (!r.passed) failed.add(i);
+    });
+    setExpandedItems(failed);
+  };
+
+  const handleReset = () => {
+    setInput({
+      title: '',
+      description: '',
+      photoCount: 0,
+      price: '',
+      hasPriceJustification: false,
+      hasUniquePhoto: false,
+      hasCompetitorAnalysis: false,
+    });
+    setResult(null);
+    setExpandedItems(new Set());
+  };
+
+  const toggleExpand = (index: number) => {
+    const newExpanded = new Set(expandedItems);
+    if (newExpanded.has(index)) {
+      newExpanded.delete(index);
+    } else {
+      newExpanded.add(index);
+    }
+    setExpandedItems(newExpanded);
+  };
+
+  const expandAll = () => {
+    if (!result) return;
+    const all = new Set(result.results.map((_, i) => i));
+    setExpandedItems(all);
+  };
+
+  const collapseAll = () => {
+    setExpandedItems(new Set());
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto">
+      <div className="mb-8">
+        <h2 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+          <ClipboardCheck className="w-7 h-7 text-indigo-600" />
+          Аудит объявления
+        </h2>
+        <p className="text-gray-600 mt-1">
+          Вставьте заголовок и описание объявления, заполните параметры — получите оценку и рекомендации по 9 пунктам
+        </p>
+      </div>
+
+      {/* Форма ввода */}
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+        <div className="space-y-5">
+          {/* Заголовок */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Заголовок объявления
+            </label>
+            <input
+              type="text"
+              value={input.title}
+              onChange={(e) => setInput({ ...input, title: e.target.value })}
+              placeholder="Например: iPhone 15 Pro Max 256GB — новый, запечатанный"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors"
+            />
+            <p className="text-xs text-gray-400 mt-1">{input.title.length} символов</p>
+          </div>
+
+          {/* Описание */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Описание объявления
+              <span className={`ml-2 ${input.description.length > 3000 ? 'text-red-500' : 'text-gray-400'}`}>
+                ({input.description.length} / 3000 знаков)
+              </span>
+            </label>
+            <textarea
+              value={input.description}
+              onChange={(e) => setInput({ ...input, description: e.target.value })}
+              placeholder="Вставьте полное описание объявления..."
+              rows={6}
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors resize-y"
+            />
+          </div>
+
+          {/* Количество фото */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Количество загруженных фотографий
+            </label>
+            <input
+              type="number"
+              min="0"
+              max="20"
+              value={input.photoCount || ''}
+              onChange={(e) => setInput({ ...input, photoCount: parseInt(e.target.value) || 0 })}
+              placeholder="Например: 5"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors"
+            />
+            <p className="text-xs text-gray-400 mt-1">Оптимально: 5-8 фотографий</p>
+          </div>
+
+          {/* Цена */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Указанная цена (₽)
+            </label>
+            <input
+              type="text"
+              value={input.price}
+              onChange={(e) => setInput({ ...input, price: e.target.value })}
+              placeholder="Например: 15000"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors"
+            />
+          </div>
+
+          {/* Чекбоксы */}
+          <div className="space-y-3 pt-2 border-t border-gray-100">
+            <p className="text-sm font-medium text-gray-600 mb-2">Дополнительные параметры:</p>
+            
+            <label className="flex items-start gap-3 cursor-pointer group">
+              <input
+                type="checkbox"
+                checked={input.hasCompetitorAnalysis}
+                onChange={(e) => setInput({ ...input, hasCompetitorAnalysis: e.target.checked })}
+                className="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+              />
+              <span className="text-sm text-gray-700 group-hover:text-gray-900 transition-colors">
+                Заголовок составлен с учётом анализа конкурентов (отличается от типичных)
+              </span>
+            </label>
+
+            <label className="flex items-start gap-3 cursor-pointer group">
+              <input
+                type="checkbox"
+                checked={input.hasUniquePhoto}
+                onChange={(e) => setInput({ ...input, hasUniquePhoto: e.target.checked })}
+                className="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+              />
+              <span className="text-sm text-gray-700 group-hover:text-gray-900 transition-colors">
+                Главное фото выделяется на фоне конкурентов (яркое, контрастное, качественное)
+              </span>
+            </label>
+
+            <label className="flex items-start gap-3 cursor-pointer group">
+              <input
+                type="checkbox"
+                checked={input.hasPriceJustification}
+                onChange={(e) => setInput({ ...input, hasPriceJustification: e.target.checked })}
+                className="mt-0.5 w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+              />
+              <span className="text-sm text-gray-700 group-hover:text-gray-900 transition-colors">
+                В описании есть обоснование цены (почему стоит своих денег)
+              </span>
+            </label>
+          </div>
+
+          {/* Кнопки */}
+          <div className="flex gap-3 pt-4">
+            <button
+              onClick={handleAudit}
+              disabled={!input.title.trim() && !input.description.trim()}
+              className="px-6 py-2.5 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              <ClipboardCheck className="w-4 h-4" />
+              Проверить объявление
+            </button>
+            <button
+              onClick={handleReset}
+              className="px-6 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition-colors flex items-center gap-2"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Сбросить
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Результаты */}
+      {result && (
+        <div className="space-y-6 animate-fade-in">
+          {/* Общая оценка */}
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-gray-900">Результат аудита</h3>
+              <div className="flex items-center gap-2">
+                <span className="text-2xl">{result.gradeEmoji}</span>
+                <span className={`text-xl font-bold ${result.gradeColor}`}>
+                  {result.grade}
+                </span>
+              </div>
+            </div>
+
+            {/* Прогресс-бар */}
+            <div className="mb-4">
+              <div className="flex justify-between text-sm text-gray-600 mb-1.5">
+                <span>Общая оценка</span>
+                <span className="font-medium">{result.totalScore} / {result.maxScore}</span>
+              </div>
+              <div className="w-full bg-gray-100 rounded-full h-4 overflow-hidden">
+                <div
+                  className="h-4 rounded-full transition-all duration-700 ease-out"
+                  style={{
+                    width: `${(result.totalScore / result.maxScore) * 100}%`,
+                    backgroundColor: result.totalScore >= 7 ? '#059669' : result.totalScore >= 5 ? '#d97706' : '#dc2626'
+                  }}
+                />
+              </div>
+              <div className="flex justify-between text-xs text-gray-400 mt-1">
+                <span>0%</span>
+                <span>{Math.round((result.totalScore / result.maxScore) * 100)}%</span>
+                <span>100%</span>
+              </div>
+            </div>
+
+            {/* Краткое резюме */}
+            <div className={`p-3 rounded-lg border ${
+              result.totalScore >= 7 
+                ? 'bg-emerald-50 border-emerald-200' 
+                : result.totalScore >= 5 
+                  ? 'bg-amber-50 border-amber-200' 
+                  : 'bg-red-50 border-red-200'
+            }`}>
+              <p className={`text-sm ${
+                result.totalScore >= 7 
+                  ? 'text-emerald-800' 
+                  : result.totalScore >= 5 
+                    ? 'text-amber-800' 
+                    : 'text-red-800'
+              }`}>
+                {result.summary}
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between mt-4">
+              <p className="text-sm text-gray-500">
+                Пройдено {result.totalScore} из {result.maxScore} пунктов чек-листа
+              </p>
+              <div className="flex gap-2">
+                <button
+                  onClick={expandAll}
+                  className="text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+                >
+                  Развернуть все
+                </button>
+                <span className="text-gray-300">|</span>
+                <button
+                  onClick={collapseAll}
+                  className="text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+                >
+                  Свернуть все
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Детальные результаты */}
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Подробности по каждому пункту</h3>
+            <div className="space-y-3">
+              {result.results.map((item, index) => (
+                <div
+                  key={index}
+                  className={`rounded-lg border transition-all ${
+                    item.passed
+                      ? 'border-green-200 bg-green-50/50'
+                      : 'border-red-200 bg-red-50/50'
+                  }`}
+                >
+                  {/* Заголовок пункта */}
+                  <button
+                    onClick={() => toggleExpand(index)}
+                    className="w-full p-4 flex items-center gap-3 text-left"
+                  >
+                    {item.passed ? (
+                      <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0" />
+                    ) : (
+                      <XCircle className="w-5 h-5 text-red-600 flex-shrink-0" />
+                    )}
+                    <span className={`font-medium flex-1 ${item.passed ? 'text-green-800' : 'text-red-800'}`}>
+                      {item.criterion}
+                    </span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full flex-shrink-0 ${
+                      item.passed
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-red-100 text-red-700'
+                    }`}>
+                      {item.passed ? '✓ Пройдено' : '✗ Не пройдено'}
+                    </span>
+                    {expandedItems.has(index) ? (
+                      <ChevronUp className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                    )}
+                  </button>
+
+                  {/* Развёрнутое содержимое */}
+                  {expandedItems.has(index) && (
+                    <div className="px-4 pb-4 pt-0 animate-fade-in">
+                      <div className="ml-8 space-y-2">
+                        <div className="flex items-start gap-2">
+                          <AlertCircle className="w-4 h-4 text-gray-400 flex-shrink-0 mt-0.5" />
+                          <p className="text-sm text-gray-700">{item.recommendation}</p>
+                        </div>
+                        <div className="bg-white/80 rounded-md p-2.5 border border-gray-100">
+                          <p className="text-xs text-gray-600">{item.tip}</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

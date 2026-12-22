@@ -1,0 +1,309 @@
+import { useState } from 'react';
+import { Sparkles, Copy, Check, Tag, FileText, DollarSign, Search, Lightbulb } from 'lucide-react';
+import { generateListing, GeneratorInput, GeneratedListing } from '../utils/generatorLogic';
+
+export default function GeneratorTool() {
+  const [input, setInput] = useState<GeneratorInput>({
+    product: '',
+    niche: '',
+    utp: '',
+    price: '',
+    targetAudience: '',
+  });
+
+  const [result, setResult] = useState<GeneratedListing | null>(null);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [selectedTitle, setSelectedTitle] = useState(0);
+
+  const handleGenerate = () => {
+    if (!input.product.trim() || !input.niche.trim()) {
+      return;
+    }
+    const generated = generateListing(input);
+    setResult(generated);
+    setSelectedTitle(0);
+  };
+
+  const handleReset = () => {
+    setInput({
+      product: '',
+      niche: '',
+      utp: '',
+      price: '',
+      targetAudience: '',
+    });
+    setResult(null);
+  };
+
+  const copyToClipboard = (text: string, field: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedField(field);
+    setTimeout(() => setCopiedField(null), 2000);
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto">
+      <div className="mb-8">
+        <h2 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+          <Sparkles className="w-7 h-7 text-purple-600" />
+          Генератор объявлений
+        </h2>
+        <p className="text-gray-600 mt-1">
+          Заполните данные о товаре — получите готовый заголовок, описание с CTA и аргументацию цены
+        </p>
+      </div>
+
+      {/* Форма ввода */}
+      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
+        <div className="space-y-5">
+          {/* Товар */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              <Tag className="w-4 h-4 inline mr-1 text-gray-500" />
+              Товар / Услуга <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              value={input.product}
+              onChange={(e) => setInput({ ...input, product: e.target.value })}
+              placeholder="Например: iPhone 15 Pro Max 256GB"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition-colors"
+            />
+          </div>
+
+          {/* Ниша */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              <Search className="w-4 h-4 inline mr-1 text-gray-500" />
+              Ниша / Категория <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              value={input.niche}
+              onChange={(e) => setInput({ ...input, niche: e.target.value })}
+              placeholder="Например: Электроника, Смартфоны Apple"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition-colors"
+            />
+          </div>
+
+          {/* УТП */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              <Lightbulb className="w-4 h-4 inline mr-1 text-gray-500" />
+              Уникальное торговое предложение (УТП)
+            </label>
+            <input
+              type="text"
+              value={input.utp}
+              onChange={(e) => setInput({ ...input, utp: e.target.value })}
+              placeholder="Например: Гарантия 2 года, бесплатная гравировка, доставка за 1 день"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition-colors"
+            />
+          </div>
+
+          {/* Цена */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              <DollarSign className="w-4 h-4 inline mr-1 text-gray-500" />
+              Цена (₽)
+            </label>
+            <input
+              type="text"
+              value={input.price}
+              onChange={(e) => setInput({ ...input, price: e.target.value })}
+              placeholder="Например: 120000"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition-colors"
+            />
+          </div>
+
+          {/* Целевая аудитория */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Целевая аудитория
+            </label>
+            <input
+              type="text"
+              value={input.targetAudience}
+              onChange={(e) => setInput({ ...input, targetAudience: e.target.value })}
+              placeholder="Например: Молодые профессионалы 25-35 лет, ценящие статус и качество"
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 transition-colors"
+            />
+          </div>
+
+          {/* Кнопки */}
+          <div className="flex gap-3 pt-4">
+            <button
+              onClick={handleGenerate}
+              disabled={!input.product.trim() || !input.niche.trim()}
+              className="px-6 py-2.5 bg-purple-600 text-white font-medium rounded-lg hover:bg-purple-700 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              <Sparkles className="w-4 h-4" />
+              Сгенерировать объявление
+            </button>
+            <button
+              onClick={handleReset}
+              className="px-6 py-2.5 bg-gray-100 text-gray-700 font-medium rounded-lg hover:bg-gray-200 transition-colors"
+            >
+              Сбросить
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Результаты */}
+      {result && (
+        <div className="space-y-6 animate-fade-in">
+          {/* Заголовки */}
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+                <Tag className="w-5 h-5 text-indigo-500" />
+                Варианты заголовков
+              </h3>
+              <button
+                onClick={() => copyToClipboard(result.titles[selectedTitle], 'title')}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+              >
+                {copiedField === 'title' ? (
+                  <>
+                    <Check className="w-4 h-4 text-green-600" />
+                    Скопировано
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" />
+                    Копировать
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Выбор варианта */}
+            <div className="space-y-2 mb-3">
+              {result.titles.map((title, index) => (
+                <button
+                  key={index}
+                  onClick={() => setSelectedTitle(index)}
+                  className={`w-full text-left p-3 rounded-lg border transition-all ${
+                    selectedTitle === index
+                      ? 'border-purple-300 bg-purple-50 ring-1 ring-purple-200'
+                      : 'border-gray-200 bg-gray-50 hover:bg-gray-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                      selectedTitle === index
+                        ? 'bg-purple-200 text-purple-800'
+                        : 'bg-gray-200 text-gray-600'
+                    }`}>
+                      #{index + 1}
+                    </span>
+                    <span className="text-sm font-medium text-gray-800">{title}</span>
+                  </div>
+                  <span className="text-xs text-gray-500 mt-1 ml-8">{title.length} символов</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
+              <p className="text-sm font-medium text-purple-900">
+                Выбран: {result.titles[selectedTitle]}
+              </p>
+            </div>
+          </div>
+
+          {/* Описание */}
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+                <FileText className="w-5 h-5 text-green-500" />
+                Описание
+              </h3>
+              <button
+                onClick={() => copyToClipboard(result.description, 'description')}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+              >
+                {copiedField === 'description' ? (
+                  <>
+                    <Check className="w-4 h-4 text-green-600" />
+                    Скопировано
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" />
+                    Копировать
+                  </>
+                )}
+              </button>
+            </div>
+            <pre className="text-sm text-gray-800 bg-gray-50 p-4 rounded-lg whitespace-pre-wrap font-sans leading-relaxed border border-gray-100">
+              {result.description}
+            </pre>
+            <div className="flex items-center justify-between mt-2">
+              <p className="text-xs text-gray-500">
+                {result.description.length} / 3000 символов
+              </p>
+              <div className={`text-xs px-2 py-0.5 rounded-full ${
+                result.description.length <= 3000
+                  ? 'bg-green-100 text-green-700'
+                  : 'bg-red-100 text-red-700'
+              }`}>
+                {result.description.length <= 3000 ? '✓ В лимите' : '✗ Превышен лимит'}
+              </div>
+            </div>
+          </div>
+
+          {/* Аргументация цены */}
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+                <DollarSign className="w-5 h-5 text-yellow-500" />
+                Аргументация цены
+              </h3>
+              <button
+                onClick={() => copyToClipboard(result.priceArgument, 'price')}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+              >
+                {copiedField === 'price' ? (
+                  <>
+                    <Check className="w-4 h-4 text-green-600" />
+                    Скопировано
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" />
+                    Копировать
+                  </>
+                )}
+              </button>
+            </div>
+            <pre className="text-sm text-gray-800 bg-gray-50 p-4 rounded-lg whitespace-pre-wrap font-sans leading-relaxed border border-gray-100">
+              {result.priceArgument}
+            </pre>
+          </div>
+
+          {/* Ключевые слова */}
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2 mb-3">
+              <Search className="w-5 h-5 text-blue-500" />
+              Ключевые слова для SEO
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {result.keywords.map((keyword, index) => (
+                <span
+                  key={index}
+                  className="px-3 py-1.5 bg-blue-50 text-blue-700 text-sm rounded-full border border-blue-200 hover:bg-blue-100 transition-colors cursor-default"
+                >
+                  {keyword}
+                </span>
+              ))}
+            </div>
+            <p className="text-xs text-gray-500 mt-3">
+              💡 Используйте эти слова в заголовке и описании для лучшего ранжирования в поиске Авито
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
