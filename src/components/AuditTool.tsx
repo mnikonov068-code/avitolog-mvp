@@ -3,6 +3,31 @@ import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, Chevron
 import { auditListing, AuditInput, AuditSummary } from '../utils/auditLogic';
 import { compareWithCompetitors, CompetitorComparison } from '../utils/competitorLogic';
 
+const AUDIT_HISTORY_KEY = 'avitolog-audit-history';
+
+interface SavedAudit {
+  id: string;
+  savedAt: string;
+  title: string;
+  grade: string;
+  gradeEmoji: string;
+  gradeColor: string;
+  input: AuditInput;
+  result: AuditSummary;
+}
+
+function loadAuditHistory(): SavedAudit[] {
+  try {
+    const raw = localStorage.getItem(AUDIT_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as SavedAudit[];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => item && item.id && item.result && item.input).slice(0, 10);
+  } catch {
+    return [];
+  }
+}
+
 export default function AuditTool() {
   const [input, setInput] = useState<AuditInput>({
     title: '',
@@ -19,6 +44,8 @@ export default function AuditTool() {
   const [competitorsText, setCompetitorsText] = useState('');
   const [competitorResult, setCompetitorResult] = useState<CompetitorComparison | null>(null);
   const [competitorError, setCompetitorError] = useState<string | null>(null);
+  const [history, setHistory] = useState<SavedAudit[]>(loadAuditHistory);
+  const [justSaved, setJustSaved] = useState(false);
 
   const handleAudit = () => {
     if (!input.title.trim() && !input.description.trim()) {
@@ -64,6 +91,43 @@ export default function AuditTool() {
     }
     setCompetitorError(null);
     setCompetitorResult(comparison);
+  };
+
+  const persistHistory = (next: SavedAudit[]) => {
+    const trimmed = next.slice(0, 10);
+    setHistory(trimmed);
+    localStorage.setItem(AUDIT_HISTORY_KEY, JSON.stringify(trimmed));
+  };
+
+  const handleSaveResult = () => {
+    if (!result) return;
+    const entry: SavedAudit = {
+      id: crypto.randomUUID(),
+      savedAt: new Date().toISOString(),
+      title: input.title.trim() || 'Без заголовка',
+      grade: result.grade,
+      gradeEmoji: result.gradeEmoji,
+      gradeColor: result.gradeColor,
+      input: { ...input },
+      result,
+    };
+    persistHistory([entry, ...history]);
+    setJustSaved(true);
+    window.setTimeout(() => setJustSaved(false), 2000);
+  };
+
+  const openSaved = (item: SavedAudit) => {
+    setInput(item.input);
+    setResult(item.result);
+    const failed = new Set<number>();
+    item.result.results.forEach((point, index) => {
+      if (!point.passed) failed.add(index);
+    });
+    setExpandedItems(failed);
+  };
+
+  const deleteSaved = (id: string) => {
+    persistHistory(history.filter((item) => item.id !== id));
   };
 
   const toggleExpand = (index: number) => {
@@ -252,13 +316,22 @@ export default function AuditTool() {
         <div className="space-y-6 animate-fade-in">
           {/* Общая оценка */}
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h3 className="text-lg font-semibold text-gray-900">Результат аудита</h3>
-              <div className="flex items-center gap-2">
-                <span className="text-2xl">{result.gradeEmoji}</span>
-                <span className={`text-xl font-bold ${result.gradeColor}`}>
-                  {result.grade}
-                </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleSaveResult}
+                  className="px-3 py-1.5 text-sm font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
+                >
+                  {justSaved ? 'Сохранено' : 'Сохранить результат'}
+                </button>
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl">{result.gradeEmoji}</span>
+                  <span className={`text-xl font-bold ${result.gradeColor}`}>
+                    {result.grade}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -472,6 +545,47 @@ export default function AuditTool() {
           )}
         </div>
       )}
+
+      <div className="mt-6 bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+        <h3 className="text-lg font-semibold text-gray-900 mb-4">История аудитов</h3>
+        {history.length === 0 ? (
+          <p className="text-sm text-gray-500">Сохранённых аудитов пока нет. После проверки нажмите «Сохранить результат».</p>
+        ) : (
+          <ul className="space-y-3">
+            {history.map((item) => (
+              <li
+                key={item.id}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-gray-100 rounded-lg p-3"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-900 truncate">{item.title}</p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    <span className={item.gradeColor}>{item.gradeEmoji} {item.grade}</span>
+                    {' · '}
+                    {new Date(item.savedAt).toLocaleString('ru-RU')}
+                  </p>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openSaved(item)}
+                    className="px-3 py-1.5 text-sm font-medium rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors"
+                  >
+                    Открыть
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteSaved(item.id)}
+                    className="px-3 py-1.5 text-sm font-medium rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors"
+                  >
+                    Удалить
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
