@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
+import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, ChevronUp, RotateCcw, Scale } from 'lucide-react';
 import { auditListing, AuditInput, AuditSummary } from '../utils/auditLogic';
+import { compareWithCompetitors, CompetitorComparison } from '../utils/competitorLogic';
 
 export default function AuditTool() {
   const [input, setInput] = useState<AuditInput>({
@@ -15,6 +16,9 @@ export default function AuditTool() {
 
   const [result, setResult] = useState<AuditSummary | null>(null);
   const [expandedItems, setExpandedItems] = useState<Set<number>>(new Set());
+  const [competitorsText, setCompetitorsText] = useState('');
+  const [competitorResult, setCompetitorResult] = useState<CompetitorComparison | null>(null);
+  const [competitorError, setCompetitorError] = useState<string | null>(null);
 
   const handleAudit = () => {
     if (!input.title.trim() && !input.description.trim()) {
@@ -42,6 +46,24 @@ export default function AuditTool() {
     });
     setResult(null);
     setExpandedItems(new Set());
+    setCompetitorsText('');
+    setCompetitorResult(null);
+    setCompetitorError(null);
+  };
+
+  const handleCompare = () => {
+    const comparison = compareWithCompetitors({
+      userTitle: input.title,
+      userPrice: input.price,
+      raw: competitorsText,
+    });
+    if (!comparison) {
+      setCompetitorResult(null);
+      setCompetitorError('Не удалось разобрать ни одной строки. Формат: Заголовок — Цена');
+      return;
+    }
+    setCompetitorError(null);
+    setCompetitorResult(comparison);
   };
 
   const toggleExpand = (index: number) => {
@@ -128,6 +150,19 @@ export default function AuditTool() {
             <p className="text-xs text-gray-400 mt-1">Оптимально: 5-8 фотографий</p>
           </div>
 
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Заголовки и цены конкурентов (по одному в строке, формат: Заголовок — Цена)
+            </label>
+            <textarea
+              value={competitorsText}
+              onChange={(e) => setCompetitorsText(e.target.value)}
+              placeholder={'iPhone 15 Pro 256GB титан — 89000\niPhone 15 Pro Max 256 — 102000'}
+              rows={4}
+              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors resize-y"
+            />
+          </div>
+
           {/* Цена */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -184,7 +219,7 @@ export default function AuditTool() {
           </div>
 
           {/* Кнопки */}
-          <div className="flex gap-3 pt-4">
+          <div className="flex flex-wrap gap-3 pt-4">
             <button
               onClick={handleAudit}
               disabled={!input.title.trim() && !input.description.trim()}
@@ -199,6 +234,14 @@ export default function AuditTool() {
             >
               <RotateCcw className="w-4 h-4" />
               Сбросить
+            </button>
+            <button
+              onClick={handleCompare}
+              disabled={!competitorsText.trim()}
+              className="px-6 py-2.5 bg-white text-indigo-700 font-medium rounded-lg border border-indigo-200 hover:bg-indigo-50 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              <Scale className="w-4 h-4" />
+              Сравнить с конкурентами
             </button>
           </div>
         </div>
@@ -340,6 +383,93 @@ export default function AuditTool() {
               ))}
             </div>
           </div>
+        </div>
+      )}
+
+      {(competitorResult || competitorError) && (
+        <div className="mt-6 bg-white rounded-xl shadow-sm border border-indigo-200 p-6 animate-fade-in">
+          <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2 mb-4">
+            <Scale className="w-5 h-5 text-indigo-600" />
+            Сравнение с конкурентами
+          </h3>
+
+          {competitorError && (
+            <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">{competitorError}</p>
+          )}
+
+          {competitorResult && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-3">
+                  <p className="text-xs text-gray-500">Медиана цен</p>
+                  <p className="text-lg font-semibold text-gray-900">
+                    {new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(Math.round(competitorResult.median))} ₽
+                  </p>
+                </div>
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-3">
+                  <p className="text-xs text-gray-500">Ваша цена</p>
+                  <p className="text-lg font-semibold text-gray-900">
+                    {competitorResult.userPrice == null
+                      ? '—'
+                      : `${new Intl.NumberFormat('ru-RU').format(competitorResult.userPrice)} ₽`}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-3">
+                  <p className="text-xs text-gray-500">Разобрано строк</p>
+                  <p className="text-lg font-semibold text-gray-900">
+                    {competitorResult.offers.length}
+                    {competitorResult.skipped > 0 ? ` · пропущено ${competitorResult.skipped}` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-sm text-indigo-900 bg-indigo-50 border border-indigo-100 rounded-lg p-3">
+                {competitorResult.priceVerdict}
+              </p>
+
+              <div>
+                <p className="text-sm font-medium text-gray-700 mb-2">Общие слова с конкурентами</p>
+                {competitorResult.sharedWords.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {competitorResult.sharedWords.map((word) => (
+                      <span key={word} className="px-2.5 py-1 text-xs rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                        {word}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-gray-500">Общих слов в заголовках нет.</p>
+                )}
+              </div>
+
+              <div>
+                <p className="text-sm font-medium text-gray-700 mb-2">Есть у конкурентов, нет у вас</p>
+                {competitorResult.missingKeywords.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {competitorResult.missingKeywords.map((word) => (
+                      <span key={word} className="px-2.5 py-1 text-xs rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                        {word}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-gray-500">Пропущенных частых слов не найдено.</p>
+                )}
+              </div>
+
+              <div>
+                <p className="text-sm font-medium text-gray-700 mb-2">Рекомендации</p>
+                <ol className="space-y-2">
+                  {competitorResult.recommendations.map((item, index) => (
+                    <li key={index} className="flex gap-2 text-sm text-gray-800">
+                      <span className="text-indigo-600 font-semibold">{index + 1}.</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
