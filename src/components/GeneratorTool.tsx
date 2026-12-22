@@ -9,6 +9,7 @@ export default function GeneratorTool() {
     utp: '',
     price: '',
     targetAudience: '',
+    condition: 'new',
   });
 
   const [result, setResult] = useState<GeneratedListing | null>(null);
@@ -31,6 +32,7 @@ export default function GeneratorTool() {
       utp: '',
       price: '',
       targetAudience: '',
+      condition: 'new',
     });
     setResult(null);
   };
@@ -116,6 +118,32 @@ export default function GeneratorTool() {
             />
           </div>
 
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Состояние товара
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {([
+                ['new', 'Новое'],
+                ['used', 'Б/у'],
+                ['refurbished', 'Восстановленное'],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setInput({ ...input, condition: id })}
+                  className={`px-3 py-1.5 text-sm rounded-lg border transition-colors ${
+                    input.condition === id
+                      ? 'bg-purple-600 text-white border-purple-600'
+                      : 'bg-white text-gray-700 border-gray-300 hover:border-purple-300 hover:bg-purple-50'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Целевая аудитория */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -181,13 +209,12 @@ export default function GeneratorTool() {
             {/* Выбор варианта */}
             <div className="space-y-2 mb-3">
               {result.titles.map((title, index) => (
-                <button
+                <div
                   key={index}
-                  onClick={() => setSelectedTitle(index)}
                   className={`w-full text-left p-3 rounded-lg border transition-all ${
                     selectedTitle === index
                       ? 'border-purple-300 bg-purple-50 ring-1 ring-purple-200'
-                      : 'border-gray-200 bg-gray-50 hover:bg-gray-100'
+                      : 'border-gray-200 bg-gray-50'
                   }`}
                 >
                   <div className="flex items-center gap-2">
@@ -198,16 +225,28 @@ export default function GeneratorTool() {
                     }`}>
                       #{index + 1}
                     </span>
-                    <span className="text-sm font-medium text-gray-800">{title}</span>
+                    <span className="text-sm font-medium text-gray-800 flex-1">{title}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTitle(index)}
+                      className={`shrink-0 px-3 py-1 text-xs font-medium rounded-lg transition-colors ${
+                        selectedTitle === index
+                          ? 'bg-purple-600 text-white'
+                          : 'bg-white text-purple-700 border border-purple-200 hover:bg-purple-100'
+                      }`}
+                    >
+                      Выбрать
+                    </button>
                   </div>
-                  <span className="text-xs text-gray-500 mt-1 ml-8">{title.length} символов</span>
-                </button>
+                  <span className="text-xs text-gray-500 mt-1 ml-8 block">{title.length} символов</span>
+                </div>
               ))}
             </div>
 
             <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-purple-700 mb-1">Заголовок</p>
               <p className="text-sm font-medium text-purple-900">
-                Выбран: {result.titles[selectedTitle]}
+                {result.titles[selectedTitle]}
               </p>
             </div>
           </div>
