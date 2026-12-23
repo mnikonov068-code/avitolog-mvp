@@ -119,12 +119,21 @@ export default function App() {
         )}
         {activeTab === 'generator' && <GeneratorTool />}
         {activeTab === 'brief' && (
-          <BriefTool onNavigateToAudit={() => setActiveTab('audit')} />
+          <BriefTool
+            onNavigateToAudit={() => setActiveTab('audit')}
+            onNavigateToGenerator={() => setActiveTab('generator')}
+          />
         )}
         {activeTab === 'client-search' && (
           <ClientSearchTool onNavigateToAudit={() => setActiveTab('audit')} />
         )}
-        {activeTab === 'knowledge' && <KnowledgeBase />}
+        {activeTab === 'knowledge' && (
+          <KnowledgeBase
+            onNavigateToAudit={() => setActiveTab('audit')}
+            onNavigateToGenerator={() => setActiveTab('generator')}
+            onNavigateToClientSearch={() => setActiveTab('client-search')}
+          />
+        )}
         {activeTab === 'parser' && <ParserTool />}
       </main>
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { jsPDF } from 'jspdf';
 import {
   Ban,
   Building2,
@@ -11,6 +12,7 @@ import {
   MessageSquare,
   Phone,
   RotateCcw,
+  Sparkles,
   Tag,
   Target,
   Users,
@@ -48,6 +50,7 @@ interface Brief {
 
 interface BriefToolProps {
   onNavigateToAudit?: () => void;
+  onNavigateToGenerator?: () => void;
 }
 
 const STORAGE_KEY = 'avitolog-brief-v1';
@@ -220,7 +223,7 @@ function Choice<T extends string>({
   );
 }
 
-export default function BriefTool({ onNavigateToAudit }: BriefToolProps) {
+export default function BriefTool({ onNavigateToAudit, onNavigateToGenerator }: BriefToolProps) {
   const [brief, setBrief] = useState<Brief>(loadBrief);
   const [copied, setCopied] = useState(false);
 
@@ -264,6 +267,64 @@ export default function BriefTool({ onNavigateToAudit }: BriefToolProps) {
     link.download = `brief-avito-${slug || 'draft'}.txt`;
     link.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadPdf = async () => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const margin = 15;
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const maxWidth = pageWidth - margin * 2;
+    const lineHeight = 6;
+
+    try {
+      const fontUrl = new URL('../assets/Roboto-Regular.ttf', import.meta.url).href;
+      const response = await fetch(fontUrl);
+      if (!response.ok) throw new Error('font');
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      let binary = '';
+      const chunkSize = 0x2000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+      }
+      doc.addFileToVFS('Roboto-Regular.ttf', btoa(binary));
+      doc.addFont('Roboto-Regular.ttf', 'Roboto', 'normal');
+      doc.setFont('Roboto');
+    } catch {
+      doc.setFont('helvetica', 'normal');
+    }
+
+    doc.setFontSize(11);
+    const lines = doc.splitTextToSize(text, maxWidth) as string[];
+    let y = margin;
+    for (const lineText of lines) {
+      if (y > pageHeight - margin) {
+        doc.addPage();
+        y = margin;
+      }
+      doc.text(lineText, margin, y);
+      y += lineHeight;
+    }
+
+    const now = new Date();
+    const stamp = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-');
+    doc.save(`brief-avito-${stamp}.pdf`);
+  };
+
+  const handleCreateFromBrief = () => {
+    localStorage.setItem(
+      'avitolog_generator_prefill',
+      JSON.stringify({
+        product: brief.product,
+        price: brief.price,
+        utp: brief.utp,
+      })
+    );
+    onNavigateToGenerator?.();
   };
 
   const reset = () => {
@@ -537,14 +598,24 @@ export default function BriefTool({ onNavigateToAudit }: BriefToolProps) {
                 {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                 {copied ? 'Скопировано' : 'Скопировать бриф'}
               </button>
-              <button
-                type="button"
-                onClick={downloadBrief}
-                className="px-4 py-2.5 bg-white text-gray-700 font-medium rounded-lg border border-gray-300 hover:bg-gray-50 transition-colors flex items-center justify-center gap-2"
-              >
-                <Download className="w-4 h-4" />
-                Скачать .txt
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={downloadBrief}
+                  className="px-3 py-2.5 bg-white text-gray-700 font-medium rounded-lg border border-gray-300 hover:bg-gray-50 transition-colors flex items-center justify-center gap-2"
+                >
+                  <Download className="w-4 h-4" />
+                  Скачать .txt
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPdf}
+                  className="px-3 py-2.5 bg-white text-gray-700 font-medium rounded-lg border border-gray-300 hover:bg-gray-50 transition-colors flex items-center justify-center gap-2"
+                >
+                  <Download className="w-4 h-4" />
+                  Скачать PDF
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={handleGoToAudit}
@@ -552,6 +623,14 @@ export default function BriefTool({ onNavigateToAudit }: BriefToolProps) {
               >
                 <ClipboardCheck className="w-4 h-4" />
                 Сделать аудит по брифу
+              </button>
+              <button
+                type="button"
+                onClick={handleCreateFromBrief}
+                className="px-4 py-2.5 bg-purple-600 text-white font-medium rounded-lg hover:bg-purple-700 transition-colors shadow-sm flex items-center justify-center gap-2"
+              >
+                <Sparkles className="w-4 h-4" />
+                Создать объявление по брифу
               </button>
               <button
                 type="button"
