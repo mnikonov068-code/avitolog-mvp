@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ClipboardCheck, Sparkles, LayoutDashboard, Zap, ClipboardList } from 'lucide-react';
+import { ClipboardCheck, Sparkles, LayoutDashboard, Zap, ClipboardList, Search } from 'lucide-react';
 import AuditTool from './components/AuditTool';
 import GeneratorTool from './components/GeneratorTool';
 import BriefTool from './components/BriefTool';
+import ClientSearchTool from './components/ClientSearchTool';
 
-type Tab = 'audit' | 'generator' | 'brief';
+type Tab = 'audit' | 'generator' | 'brief' | 'client-search';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('audit');
@@ -72,6 +73,17 @@ export default function App() {
               <ClipboardList className="w-4 h-4" />
               Конструктор брифа
             </button>
+            <button
+              onClick={() => setActiveTab('client-search')}
+              className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium border-b-2 transition-all whitespace-nowrap shrink-0 ${
+                activeTab === 'client-search'
+                  ? 'border-blue-600 text-blue-600 bg-blue-50/50'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 hover:bg-gray-50'
+              } rounded-t-lg`}
+            >
+              <Search className="w-4 h-4" />
+              Поиск клиентов
+            </button>
           </nav>
         </div>
       </div>
@@ -81,6 +93,7 @@ export default function App() {
         {activeTab === 'audit' && <AuditTool />}
         {activeTab === 'generator' && <GeneratorTool />}
         {activeTab === 'brief' && <BriefTool />}
+        {activeTab === 'client-search' && <ClientSearchTool />}
       </main>
 
       {/* Footer */}
@@ -91,7 +104,7 @@ export default function App() {
               Авитолог — инструменты для эффективного продвижения на Авито
             </p>
             <p className="text-xs text-gray-400">
-              MVP v1.0 • Аудит + Генератор + Бриф
+              MVP v1.0 • Аудит + Генератор + Бриф + Поиск клиентов
             </p>
           </div>
         </div>
