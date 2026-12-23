@@ -59,7 +59,11 @@ function loadDraft(): ClientSearchInput {
   }
 }
 
-export default function ClientSearchTool() {
+interface ClientSearchToolProps {
+  onNavigateToAudit?: () => void;
+}
+
+export default function ClientSearchTool({ onNavigateToAudit }: ClientSearchToolProps) {
   const [input, setInput] = useState<ClientSearchInput>(() => loadDraft());
 
   useEffect(() => {
@@ -109,6 +113,14 @@ export default function ClientSearchTool() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const handleGoToAudit = () => {
+    localStorage.setItem(
+      'avitolog_audit_prefill',
+      JSON.stringify({ description: input.clientAdText })
+    );
+    onNavigateToAudit?.();
   };
 
   return (
@@ -284,9 +296,9 @@ export default function ClientSearchTool() {
       {/* Правая колонка — результат */}
       <div className="space-y-4">
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h3 className="text-lg font-semibold">Готовый текст</h3>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={handleCopy}
@@ -300,6 +312,13 @@ export default function ClientSearchTool() {
                 className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50"
               >
                 Скачать .txt
+              </button>
+              <button
+                type="button"
+                onClick={handleGoToAudit}
+                className="px-3 py-1.5 text-sm rounded-lg bg-green-600 text-white hover:bg-green-700"
+              >
+                Проверить объявление клиента
               </button>
             </div>
           </div>

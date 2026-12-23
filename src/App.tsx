@@ -90,10 +90,16 @@ export default function App() {
 
       {/* Content */}
       <main className="max-w-6xl mx-auto px-4 py-8">
-        {activeTab === 'audit' && <AuditTool />}
+        {activeTab === 'audit' && (
+          <AuditTool onNavigateToGenerator={() => setActiveTab('generator')} />
+        )}
         {activeTab === 'generator' && <GeneratorTool />}
-        {activeTab === 'brief' && <BriefTool />}
-        {activeTab === 'client-search' && <ClientSearchTool />}
+        {activeTab === 'brief' && (
+          <BriefTool onNavigateToAudit={() => setActiveTab('audit')} />
+        )}
+        {activeTab === 'client-search' && (
+          <ClientSearchTool onNavigateToAudit={() => setActiveTab('audit')} />
+        )}
       </main>
 
       {/* Footer */}

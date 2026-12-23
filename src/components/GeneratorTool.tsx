@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Sparkles, Copy, Check, Tag, FileText, DollarSign, Search, Lightbulb } from 'lucide-react';
 import { generateListing, GeneratorInput, GeneratedListing } from '../utils/generatorLogic';
 
@@ -15,6 +15,29 @@ export default function GeneratorTool() {
   const [result, setResult] = useState<GeneratedListing | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [selectedTitle, setSelectedTitle] = useState(0);
+
+  // Чтение prefill из localStorage (из «Аудита»)
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('avitolog_generator_prefill');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        product?: string;
+        price?: string | number;
+        utp?: string;
+      };
+      setInput((prev) => ({
+        ...prev,
+        product: parsed.product ?? prev.product,
+        price: parsed.price !== undefined ? String(parsed.price) : prev.price,
+        utp: parsed.utp ?? prev.utp,
+      }));
+      localStorage.removeItem('avitolog_generator_prefill');
+    } catch {
+      localStorage.removeItem('avitolog_generator_prefill');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleGenerate = () => {
     if (!input.product.trim() || !input.niche.trim()) {
@@ -206,7 +229,6 @@ export default function GeneratorTool() {
               </button>
             </div>
 
-            {/* Выбор варианта */}
             <div className="space-y-2 mb-3">
               {result.titles.map((title, index) => (
                 <div

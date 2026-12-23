@@ -15,6 +15,7 @@ import {
   Target,
   Users,
   Wallet,
+  ClipboardCheck,
 } from 'lucide-react';
 
 type Condition = 'new' | 'used' | 'service';
@@ -43,6 +44,10 @@ interface Brief {
   photos: Photos;
   tone: Tone;
   notes: string;
+}
+
+interface BriefToolProps {
+  onNavigateToAudit?: () => void;
 }
 
 const STORAGE_KEY = 'avitolog-brief-v1';
@@ -215,7 +220,7 @@ function Choice<T extends string>({
   );
 }
 
-export default function BriefTool() {
+export default function BriefTool({ onNavigateToAudit }: BriefToolProps) {
   const [brief, setBrief] = useState<Brief>(loadBrief);
   const [copied, setCopied] = useState(false);
 
@@ -264,6 +269,14 @@ export default function BriefTool() {
   const reset = () => {
     setBrief(emptyBrief);
     localStorage.removeItem(STORAGE_KEY);
+  };
+
+  const handleGoToAudit = () => {
+    localStorage.setItem(
+      'avitolog_audit_prefill',
+      JSON.stringify({ description: text })
+    );
+    onNavigateToAudit?.();
   };
 
   return (
@@ -531,6 +544,14 @@ export default function BriefTool() {
               >
                 <Download className="w-4 h-4" />
                 Скачать .txt
+              </button>
+              <button
+                type="button"
+                onClick={handleGoToAudit}
+                className="px-4 py-2.5 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition-colors shadow-sm flex items-center justify-center gap-2"
+              >
+                <ClipboardCheck className="w-4 h-4" />
+                Сделать аудит по брифу
               </button>
               <button
                 type="button"

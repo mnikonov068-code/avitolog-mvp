@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, ChevronUp, RotateCcw, Scale } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, ChevronUp, RotateCcw, Scale, Sparkles } from 'lucide-react';
 import { auditListing, AuditInput, AuditSummary } from '../utils/auditLogic';
 import { compareWithCompetitors, CompetitorComparison } from '../utils/competitorLogic';
 
@@ -16,6 +16,10 @@ interface SavedAudit {
   result: AuditSummary;
 }
 
+interface AuditToolProps {
+  onNavigateToGenerator?: () => void;
+}
+
 function loadAuditHistory(): SavedAudit[] {
   try {
     const raw = localStorage.getItem(AUDIT_HISTORY_KEY);
@@ -28,7 +32,7 @@ function loadAuditHistory(): SavedAudit[] {
   }
 }
 
-export default function AuditTool() {
+export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
   const [input, setInput] = useState<AuditInput>({
     title: '',
     description: '',
@@ -47,13 +51,28 @@ export default function AuditTool() {
   const [history, setHistory] = useState<SavedAudit[]>(loadAuditHistory);
   const [justSaved, setJustSaved] = useState(false);
 
+  // Чтение prefill из localStorage (из «Поиска клиентов» или «Брифа»)
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('avitolog_audit_prefill');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { description?: string };
+      if (parsed.description) {
+        setInput((prev) => ({ ...prev, description: parsed.description! }));
+      }
+      localStorage.removeItem('avitolog_audit_prefill');
+    } catch {
+      localStorage.removeItem('avitolog_audit_prefill');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleAudit = () => {
     if (!input.title.trim() && !input.description.trim()) {
       return;
     }
     const auditResult = auditListing(input);
     setResult(auditResult);
-    // Развернуть все проваленные пункты
     const failed = new Set<number>();
     auditResult.results.forEach((r, i) => {
       if (!r.passed) failed.add(i);
@@ -150,6 +169,16 @@ export default function AuditTool() {
     setExpandedItems(new Set());
   };
 
+  const handleGenerateListing = () => {
+    const prefill = {
+      product: input.title,
+      price: input.price,
+      utp: (input.description || '').slice(0, 100),
+    };
+    localStorage.setItem('avitolog_generator_prefill', JSON.stringify(prefill));
+    onNavigateToGenerator?.();
+  };
+
   return (
     <div className="max-w-4xl mx-auto">
       <div className="mb-8">
@@ -165,7 +194,6 @@ export default function AuditTool() {
       {/* Форма ввода */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
         <div className="space-y-5">
-          {/* Заголовок */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Заголовок объявления
@@ -180,7 +208,6 @@ export default function AuditTool() {
             <p className="text-xs text-gray-400 mt-1">{input.title.length} символов</p>
           </div>
 
-          {/* Описание */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Описание объявления
@@ -197,7 +224,6 @@ export default function AuditTool() {
             />
           </div>
 
-          {/* Количество фото */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Количество загруженных фотографий
@@ -227,7 +253,6 @@ export default function AuditTool() {
             />
           </div>
 
-          {/* Цена */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Указанная цена (₽)
@@ -241,10 +266,9 @@ export default function AuditTool() {
             />
           </div>
 
-          {/* Чекбоксы */}
           <div className="space-y-3 pt-2 border-t border-gray-100">
             <p className="text-sm font-medium text-gray-600 mb-2">Дополнительные параметры:</p>
-            
+
             <label className="flex items-start gap-3 cursor-pointer group">
               <input
                 type="checkbox"
@@ -282,7 +306,6 @@ export default function AuditTool() {
             </label>
           </div>
 
-          {/* Кнопки */}
           <div className="flex flex-wrap gap-3 pt-4">
             <button
               onClick={handleAudit}
@@ -314,11 +337,18 @@ export default function AuditTool() {
       {/* Результаты */}
       {result && (
         <div className="space-y-6 animate-fade-in">
-          {/* Общая оценка */}
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h3 className="text-lg font-semibold text-gray-900">Результат аудита</h3>
               <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleGenerateListing}
+                  className="px-3 py-1.5 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors flex items-center gap-1.5"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  Сгенерировать объявление
+                </button>
                 <button
                   type="button"
                   onClick={handleSaveResult}
@@ -335,7 +365,6 @@ export default function AuditTool() {
               </div>
             </div>
 
-            {/* Прогресс-бар */}
             <div className="mb-4">
               <div className="flex justify-between text-sm text-gray-600 mb-1.5">
                 <span>Общая оценка</span>
@@ -357,19 +386,18 @@ export default function AuditTool() {
               </div>
             </div>
 
-            {/* Краткое резюме */}
             <div className={`p-3 rounded-lg border ${
-              result.totalScore >= 7 
-                ? 'bg-emerald-50 border-emerald-200' 
-                : result.totalScore >= 5 
-                  ? 'bg-amber-50 border-amber-200' 
+              result.totalScore >= 7
+                ? 'bg-emerald-50 border-emerald-200'
+                : result.totalScore >= 5
+                  ? 'bg-amber-50 border-amber-200'
                   : 'bg-red-50 border-red-200'
             }`}>
               <p className={`text-sm ${
-                result.totalScore >= 7 
-                  ? 'text-emerald-800' 
-                  : result.totalScore >= 5 
-                    ? 'text-amber-800' 
+                result.totalScore >= 7
+                  ? 'text-emerald-800'
+                  : result.totalScore >= 5
+                    ? 'text-amber-800'
                     : 'text-red-800'
               }`}>
                 {result.summary}
@@ -398,7 +426,6 @@ export default function AuditTool() {
             </div>
           </div>
 
-          {/* Детальные результаты */}
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
             <h3 className="text-lg font-semibold text-gray-900 mb-4">Подробности по каждому пункту</h3>
             <div className="space-y-3">
@@ -411,7 +438,6 @@ export default function AuditTool() {
                       : 'border-red-200 bg-red-50/50'
                   }`}
                 >
-                  {/* Заголовок пункта */}
                   <button
                     onClick={() => toggleExpand(index)}
                     className="w-full p-4 flex items-center gap-3 text-left"
@@ -438,7 +464,6 @@ export default function AuditTool() {
                     )}
                   </button>
 
-                  {/* Развёрнутое содержимое */}
                   {expandedItems.has(index) && (
                     <div className="px-4 pb-4 pt-0 animate-fade-in">
                       <div className="ml-8 space-y-2">
