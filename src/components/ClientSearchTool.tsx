@@ -7,6 +7,10 @@ import {
   ClientProblem,
   ClientSearchInput,
   ContactChannel,
+  NICHE_LABELS,
+  NichePreset,
+  TONE_LABELS,
+  Tone,
   generateClientMessage,
 } from '../utils/clientSearchLogic';
 
@@ -34,6 +38,20 @@ const GOAL_OPTIONS: { value: ClientGoal; label: string }[] = [
   { value: 'acquaintance', label: 'Знакомство' },
 ];
 
+const NICHE_OPTIONS: { value: NichePreset; label: string }[] = [
+  { value: 'auto', label: 'Автозапчасти' },
+  { value: 'realty', label: 'Недвижимость' },
+  { value: 'services', label: 'Услуги' },
+  { value: 'goods', label: 'Товары' },
+  { value: 'other', label: 'Другое' },
+];
+
+const TONE_OPTIONS: { value: Tone; label: string }[] = [
+  { value: 'friendly', label: 'Дружелюбный' },
+  { value: 'expert', label: 'Экспертный' },
+  { value: 'urgent', label: 'Срочный' },
+];
+
 const DEFAULT_INPUT: ClientSearchInput = {
   myName: '',
   experience: 0,
@@ -46,6 +64,8 @@ const DEFAULT_INPUT: ClientSearchInput = {
   clientName: '',
   channel: 'avito',
   goal: 'free-audit',
+  nichePreset: 'other',
+  tone: 'friendly',
 };
 
 function loadDraft(): ClientSearchInput {
@@ -59,22 +79,41 @@ function loadDraft(): ClientSearchInput {
   }
 }
 
-interface ClientSearchToolProps {
-  onNavigateToAudit?: () => void;
-}
-
-export default function ClientSearchTool({ onNavigateToAudit }: ClientSearchToolProps) {
+export default function ClientSearchTool() {
   const [input, setInput] = useState<ClientSearchInput>(() => loadDraft());
+  const [selectedVariantIndex, setSelectedVariantIndex] = useState(0);
 
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(input));
     } catch {
-      // ignore storage errors
+      // ignore
     }
   }, [input]);
 
   const result = useMemo(() => generateClientMessage(input), [input]);
+
+  // При изменении входных данных сбрасываем выбор на первый вариант
+  useEffect(() => {
+    setSelectedVariantIndex(0);
+  }, [
+    input.channel,
+    input.tone,
+    input.nichePreset,
+    input.problems,
+    input.category,
+    input.clientAdText,
+    input.clientName,
+    input.myName,
+    input.experience,
+    input.niche,
+    input.cases,
+    input.contacts,
+    input.goal,
+  ]);
+
+  const safeIndex = Math.min(selectedVariantIndex, Math.max(result.variants.length - 1, 0));
+  const selectedText = result.variants[safeIndex] ?? result.text;
 
   const update = <K extends keyof ClientSearchInput>(
     key: K,
@@ -97,14 +136,14 @@ export default function ClientSearchTool({ onNavigateToAudit }: ClientSearchTool
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(result.text);
+      await navigator.clipboard.writeText(selectedText);
     } catch {
-      // fallback: ignore
+      // ignore
     }
   };
 
   const handleDownload = () => {
-    const blob = new Blob([result.text], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([selectedText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -113,14 +152,6 @@ export default function ClientSearchTool({ onNavigateToAudit }: ClientSearchTool
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  };
-
-  const handleGoToAudit = () => {
-    localStorage.setItem(
-      'avitolog_audit_prefill',
-      JSON.stringify({ description: input.clientAdText })
-    );
-    onNavigateToAudit?.();
   };
 
   return (
@@ -252,6 +283,46 @@ export default function ClientSearchTool({ onNavigateToAudit }: ClientSearchTool
           </div>
         </div>
 
+        {/* Новый блок: Ниша клиента */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+          <h3 className="text-lg font-semibold mb-4">Ниша клиента</h3>
+          <select
+            value={input.nichePreset}
+            onChange={(e) => update('nichePreset', e.target.value as NichePreset)}
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            {NICHE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <p className="mt-2 text-xs text-gray-500">
+            Влияет на нишевые формулировки в сообщении.
+          </p>
+        </div>
+
+        {/* Новый блок: Тон сообщения */}
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+          <h3 className="text-lg font-semibold mb-4">Тон сообщения</h3>
+          <div className="space-y-2">
+            {TONE_OPTIONS.map((opt) => (
+              <label
+                key={opt.value}
+                className="flex items-center gap-2 text-sm text-gray-700"
+              >
+                <input
+                  type="radio"
+                  name="tone"
+                  checked={input.tone === opt.value}
+                  onChange={() => update('tone', opt.value)}
+                />
+                {opt.label}
+              </label>
+            ))}
+          </div>
+        </div>
+
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
           <h3 className="text-lg font-semibold mb-4">Канал связи</h3>
           <div className="space-y-2">
@@ -296,9 +367,66 @@ export default function ClientSearchTool({ onNavigateToAudit }: ClientSearchTool
       {/* Правая колонка — результат */}
       <div className="space-y-4">
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-lg font-semibold">Готовый текст</h3>
-            <div className="flex flex-wrap gap-2">
+          <h3 className="text-lg font-semibold mb-3">Варианты сообщения</h3>
+
+          {result.warnings.length > 0 && (
+            <div className="mb-3 rounded-lg bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm p-3 space-y-1">
+              {result.warnings.map((w, i) => (
+                <div key={i}>{w}</div>
+              ))}
+            </div>
+          )}
+
+          {result.variants.length === 0 ? (
+            <div className="text-sm text-gray-500">
+              Заполните форму — здесь появятся варианты сообщений.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {result.variants.map((variant, index) => {
+                const isSelected = index === safeIndex;
+                return (
+                  <div
+                    key={index}
+                    className={`rounded-lg border p-4 ${
+                      isSelected
+                        ? 'border-blue-500 bg-blue-50'
+                        : 'border-gray-200 bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-medium text-gray-500">
+                        Вариант {index + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedVariantIndex(index)}
+                        className={`px-2.5 py-1 text-xs rounded-lg border ${
+                          isSelected
+                            ? 'border-blue-500 text-blue-700 bg-white'
+                            : 'border-gray-300 text-gray-700 hover:bg-gray-50'
+                        }`}
+                      >
+                        {isSelected ? 'Выбран' : 'Выбрать'}
+                      </button>
+                    </div>
+                    <div className="whitespace-pre-wrap text-sm text-gray-800">
+                      {variant}
+                    </div>
+                    <div className="mt-2 text-xs text-gray-500">
+                      Длина: {variant.length} знаков
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-lg font-semibold">Выбранный вариант</h3>
+            <div className="flex gap-2">
               <button
                 type="button"
                 onClick={handleCopy}
@@ -313,30 +441,13 @@ export default function ClientSearchTool({ onNavigateToAudit }: ClientSearchTool
               >
                 Скачать .txt
               </button>
-              <button
-                type="button"
-                onClick={handleGoToAudit}
-                className="px-3 py-1.5 text-sm rounded-lg bg-green-600 text-white hover:bg-green-700"
-              >
-                Проверить объявление клиента
-              </button>
             </div>
           </div>
-
-          {result.warnings.length > 0 && (
-            <div className="mb-3 rounded-lg bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm p-3 space-y-1">
-              {result.warnings.map((w, i) => (
-                <div key={i}>{w}</div>
-              ))}
-            </div>
-          )}
-
-          <div className="whitespace-pre-wrap text-sm text-gray-800 bg-gray-50 rounded-lg border border-gray-200 p-4 min-h-[200px]">
-            {result.text || 'Заполните форму — здесь появится готовый текст.'}
+          <div className="whitespace-pre-wrap text-sm text-gray-800 bg-gray-50 rounded-lg border border-gray-200 p-4 min-h-[160px]">
+            {selectedText || 'Нет выбранного варианта.'}
           </div>
-
           <div className="mt-2 text-xs text-gray-500">
-            Длина: {result.text.length} знаков
+            Длина: {selectedText.length} знаков
           </div>
         </div>
       </div>

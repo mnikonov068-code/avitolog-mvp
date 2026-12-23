@@ -18,6 +18,10 @@ export type ClientGoal =
   | 'promotion'
   | 'acquaintance';
 
+export type NichePreset = 'auto' | 'realty' | 'services' | 'goods' | 'other';
+
+export type Tone = 'friendly' | 'expert' | 'urgent';
+
 export interface ClientSearchInput {
   // Блок 1 — О тебе
   myName: string;
@@ -37,10 +41,15 @@ export interface ClientSearchInput {
 
   // Блок 4 — Цель
   goal: ClientGoal;
+
+  // Новые поля
+  nichePreset: NichePreset;
+  tone: Tone;
 }
 
 export interface ClientSearchResult {
   text: string;
+  variants: string[];
   warnings: string[];
 }
 
@@ -58,6 +67,20 @@ const GOAL_LABELS: Record<ClientGoal, string> = {
   consultation: 'консультация',
   promotion: 'услуги продвижения',
   acquaintance: 'знакомство',
+};
+
+const TONE_LABELS: Record<Tone, string> = {
+  friendly: 'Дружелюбный',
+  expert: 'Экспертный',
+  urgent: 'Срочный',
+};
+
+const NICHE_LABELS: Record<NichePreset, string> = {
+  auto: 'Автозапчасти',
+  realty: 'Недвижимость',
+  services: 'Услуги',
+  goods: 'Товары',
+  other: 'Другое',
 };
 
 function pickProblems(problems: ClientProblem[], limit = 3): string[] {
@@ -80,35 +103,154 @@ function truncate(text: string, maxLength: number): { text: string; truncated: b
   return { text: cut + '…', truncated: true };
 }
 
-function buildAvitoMessage(input: ClientSearchInput): { text: string; warnings: string[] } {
-  const warnings: string[] = [];
+/* ---------- Нишевые шаблоны для Авито ---------- */
+
+function nicheAvitoCore(niche: NichePreset): string {
+  switch (niche) {
+    case 'auto':
+      return 'Заметил, что ваше объявление по запчастям теряется среди конкурентов.';
+    case 'realty':
+      return 'Увидел ваше объявление по недвижимости — есть что улучшить.';
+    case 'services':
+      return 'Заметил, что ваше объявление по услугам не дотягивает до конкурентов.';
+    case 'goods':
+      return 'Увидел ваше объявление — товар хороший, но оформление не дотягивает.';
+    case 'other':
+    default:
+      return '';
+  }
+}
+
+/* ---------- Тональные обёртки ---------- */
+
+function toneOpen(tone: Tone, base: string): string {
+  switch (tone) {
+    case 'friendly':
+      return base;
+    case 'expert':
+      return base.replace(/^Заметил/, 'Проанализировал').replace(/^Увидел/, 'Проанализировал');
+    case 'urgent':
+      return `Пока есть время — ${base.charAt(0).toLowerCase()}${base.slice(1)}`;
+    default:
+      return base;
+  }
+}
+
+function toneOffer(tone: Tone, base: string): string {
+  switch (tone) {
+    case 'friendly':
+      return base;
+    case 'expert':
+      return base.replace(/^Могу/, 'Рекомендую').replace(/^Могу сделать/, 'Рекомендую сделать');
+    case 'urgent':
+      return `Успейте — ${base.charAt(0).toLowerCase()}${base.slice(1)}`;
+    default:
+      return base;
+  }
+}
+
+/* ---------- Авито ---------- */
+
+function buildAvitoVariant(
+  input: ClientSearchInput,
+  tone: Tone,
+  accent: 'problems' | 'price' | 'photo' | 'title'
+): string {
   const problems = pickProblems(input.problems, 3);
   const problemsText = formatProblems(problems);
 
   const parts: string[] = [];
 
-  parts.push(
-    `Заметил, что ваше объявление (${input.category}) теряется среди конкурентов?`
-  );
-  parts.push('Товар хороший, но оформление не дотягивает.');
-  if (problemsText) {
-    parts.push(`Что не так: ${problemsText}.`);
+  const nicheCore = nicheAvitoCore(input.nichePreset);
+  if (nicheCore) {
+    parts.push(toneOpen(tone, nicheCore));
+  } else {
+    parts.push(
+      toneOpen(
+        tone,
+        `Заметил, что ваше объявление (${input.category}) теряется среди конкурентов?`
+      )
+    );
+    parts.push('Товар хороший, но оформление не дотягивает.');
   }
-  parts.push('Могу показать, как поднять просмотры в 2–3 раза — бесплатный аудит.');
+
+  if (accent === 'problems') {
+    if (problemsText) {
+      parts.push(`Что не так: ${problemsText}.`);
+    }
+  } else if (accent === 'price') {
+    parts.push(
+      input.problems.includes('no-price') || input.problems.includes('no-price-argument')
+        ? 'Цена не указана или не аргументирована — это снижает доверие и отклики.'
+        : 'Цена выглядит слабо на фоне конкурентов — могу показать, как её аргументировать.'
+    );
+  } else if (accent === 'photo') {
+    parts.push('Фото не выделяется в списке — а это первое, на что смотрят покупатели.');
+  } else if (accent === 'title') {
+    parts.push('Заголовок не цепляет — по нему вас просто не замечают в поиске.');
+  }
+
+  if (input.nichePreset === 'auto') {
+    parts.push(
+      toneOffer(
+        tone,
+        'Могу показать, как поднять просмотры в 2–3 раза — бесплатный аудит.'
+      )
+    );
+  } else if (input.nichePreset === 'realty') {
+    parts.push(
+      toneOffer(
+        tone,
+        'Могу сделать бесплатный аудит и показать, как повысить отклики.'
+      )
+    );
+  } else if (input.nichePreset === 'services') {
+    parts.push(
+      toneOffer(tone, 'Могу показать, как поднять заявки — бесплатный аудит.')
+    );
+  } else if (input.nichePreset === 'goods') {
+    parts.push(toneOffer(tone, 'Могу сделать бесплатный аудит.'));
+  } else {
+    parts.push(
+      toneOffer(tone, 'Могу показать, как поднять просмотры — бесплатный аудит.')
+    );
+  }
+
   parts.push('Ответьте "да" — пришлю разбор.');
 
-  let text = parts.join(' ');
-
-  if (text.length > 500) {
-    text = truncate(text, 500).text;
-    warnings.push('Авито ограничивает длину сообщения 500 знаками. Текст адаптирован.');
-  }
-
-  return { text, warnings };
+  return parts.join(' ');
 }
 
-function buildMessengerMessage(input: ClientSearchInput): { text: string; warnings: string[] } {
+function buildAvitoVariants(input: ClientSearchInput): { variants: string[]; warnings: string[] } {
   const warnings: string[] = [];
+
+  const accents: Array<'problems' | 'price' | 'photo' | 'title'> = [
+    'problems',
+    'price',
+    'photo',
+  ];
+
+  const variants: string[] = accents.map((accent) => {
+    let text = buildAvitoVariant(input, input.tone, accent);
+    if (text.length > 500) {
+      text = truncate(text, 500).text;
+      if (!warnings.includes('Авито ограничивает длину сообщения 500 знаками. Текст адаптирован.')) {
+        warnings.push('Авито ограничивает длину сообщения 500 знаками. Текст адаптирован.');
+      }
+    }
+    return text;
+  });
+
+  return { variants, warnings };
+}
+
+/* ---------- Telegram / WhatsApp ---------- */
+
+function buildMessengerVariant(
+  input: ClientSearchInput,
+  tone: Tone,
+  accent: 'problems' | 'price' | 'photo'
+): string {
   const problems = pickProblems(input.problems, 3);
   const problemsText = formatProblems(problems);
 
@@ -120,11 +262,19 @@ function buildMessengerMessage(input: ClientSearchInput): { text: string; warnin
     input.experience || 0
   } лет, специализация — ${input.niche || 'продвижение на Авито'}.`;
 
-  const whyYou = problemsText
-    ? `Увидел ваше объявление (${input.category}) — ${problemsText}.`
-    : `Увидел ваше объявление (${input.category}) — есть что улучшить.`;
+  let whyYou: string;
+  if (accent === 'problems' && problemsText) {
+    whyYou = `Увидел ваше объявление (${input.category}) — ${problemsText}.`;
+  } else if (accent === 'price') {
+    whyYou = `Увидел ваше объявление (${input.category}) — цена не аргументирована, это снижает доверие.`;
+  } else if (accent === 'photo') {
+    whyYou = `Увидел ваше объявление (${input.category}) — фото не выделяется среди конкурентов.`;
+  } else {
+    whyYou = `Увидел ваше объявление (${input.category}) — есть что улучшить.`;
+  }
+  whyYou = toneOpen(tone, whyYou);
 
-  const offer = 'Могу помочь с оформлением и продвижением.';
+  const offer = toneOffer(tone, 'Могу помочь с оформлением и продвижением.');
 
   const caseLine = input.cases?.trim() ? `${safeTrim(input.cases)}.` : '';
 
@@ -134,18 +284,38 @@ function buildMessengerMessage(input: ClientSearchInput): { text: string; warnin
   if (caseLine) parts.push(caseLine);
   parts.push(cta);
 
-  let text = parts.join('\n\n');
-
-  if (text.length > 1000) {
-    text = truncate(text, 1000).text;
-    warnings.push('Сообщение превышает 1000 знаков. Текст адаптирован.');
-  }
-
-  return { text, warnings };
+  return parts.join('\n\n');
 }
 
-function buildCallScript(input: ClientSearchInput): { text: string; warnings: string[] } {
+function buildMessengerVariants(input: ClientSearchInput): {
+  variants: string[];
+  warnings: string[];
+} {
   const warnings: string[] = [];
+
+  const accents: Array<'problems' | 'price' | 'photo'> = ['problems', 'price', 'photo'];
+
+  const variants: string[] = accents.map((accent) => {
+    let text = buildMessengerVariant(input, input.tone, accent);
+    if (text.length > 1000) {
+      text = truncate(text, 1000).text;
+      if (!warnings.includes('Сообщение превышает 1000 знаков. Текст адаптирован.')) {
+        warnings.push('Сообщение превышает 1000 знаков. Текст адаптирован.');
+      }
+    }
+    return text;
+  });
+
+  return { variants, warnings };
+}
+
+/* ---------- Звонок ---------- */
+
+function buildCallVariant(
+  input: ClientSearchInput,
+  tone: Tone,
+  accent: 'problems' | 'price' | 'photo'
+): string {
   const problems = pickProblems(input.problems, 3);
   const problemsText = formatProblems(problems);
 
@@ -157,11 +327,18 @@ function buildCallScript(input: ClientSearchInput): { text: string; warnings: st
     `— Здравствуйте! Меня зовут ${input.myName || 'авитолог'}, я авитолог.`
   );
   lines.push('');
-  lines.push(
-    problemsText
-      ? `— Увидел ваше объявление (${input.category}) — заметил, что ${problemsText}.`
-      : `— Увидел ваше объявление (${input.category}) — заметил, что есть что улучшить.`
-  );
+
+  let reason: string;
+  if (accent === 'problems' && problemsText) {
+    reason = `Увидел ваше объявление (${input.category}) — заметил, что ${problemsText}.`;
+  } else if (accent === 'price') {
+    reason = `Увидел ваше объявление (${input.category}) — цена не аргументирована, это снижает доверие.`;
+  } else if (accent === 'photo') {
+    reason = `Увидел ваше объявление (${input.category}) — фото не выделяется среди конкурентов.`;
+  } else {
+    reason = `Увидел ваше объявление (${input.category}) — заметил, что есть что улучшить.`;
+  }
+  lines.push(`— ${toneOpen(tone, reason)}`);
   lines.push('');
   lines.push('ВОПРОСЫ:');
   lines.push('— Скажите, вы давно продаёте?');
@@ -170,7 +347,10 @@ function buildCallScript(input: ClientSearchInput): { text: string; warnings: st
   lines.push('— Пробовали уже продвигать объявление?');
   lines.push('');
   lines.push(
-    '— Могу сделать бесплатный аудит и показать, как поднять просмотры.'
+    `— ${toneOffer(
+      tone,
+      'Могу сделать бесплатный аудит и показать, как поднять просмотры.'
+    )}`
   );
   lines.push('');
   lines.push('РАБОТА С ВОЗРАЖЕНИЯМИ:');
@@ -188,20 +368,45 @@ function buildCallScript(input: ClientSearchInput): { text: string; warnings: st
     }.`
   );
 
-  const text = lines.join('\n');
-
-  return { text, warnings };
+  return lines.join('\n');
 }
+
+function buildCallVariants(input: ClientSearchInput): {
+  variants: string[];
+  warnings: string[];
+} {
+  const warnings: string[] = [];
+  const accents: Array<'problems' | 'price' | 'photo'> = ['problems', 'price', 'photo'];
+  const variants = accents.map((accent) => buildCallVariant(input, input.tone, accent));
+  return { variants, warnings };
+}
+
+/* ---------- Публичная функция ---------- */
 
 export function generateClientMessage(input: ClientSearchInput): ClientSearchResult {
+  let result: { variants: string[]; warnings: string[] };
+
   switch (input.channel) {
     case 'avito':
-      return buildAvitoMessage(input);
+      result = buildAvitoVariants(input);
+      break;
     case 'messenger':
-      return buildMessengerMessage(input);
+      result = buildMessengerVariants(input);
+      break;
     case 'call':
-      return buildCallScript(input);
+      result = buildCallVariants(input);
+      break;
     default:
-      return { text: '', warnings: ['Неизвестный канал связи.'] };
+      return { text: '', variants: [], warnings: ['Неизвестный канал связи.'] };
   }
+
+  const [first, ...rest] = result.variants;
+  return {
+    text: first ?? '',
+    variants: result.variants,
+    warnings: result.warnings,
+  };
 }
+
+/* Экспортируем справочники для UI */
+export { NICHE_LABELS, TONE_LABELS };
