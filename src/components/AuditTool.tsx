@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, ChevronUp, RotateCcw, Scale, Sparkles } from 'lucide-react';
+import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, ChevronUp, RotateCcw, Scale, Sparkles, Download } from 'lucide-react';
 import { auditListing, AuditInput, AuditSummary } from '../utils/auditLogic';
 import { compareWithCompetitors, CompetitorComparison } from '../utils/competitorLogic';
 
@@ -51,7 +51,6 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
   const [history, setHistory] = useState<SavedAudit[]>(loadAuditHistory);
   const [justSaved, setJustSaved] = useState(false);
 
-  // Чтение prefill из localStorage (из «Поиска клиентов» или «Брифа»)
   useEffect(() => {
     try {
       const raw = localStorage.getItem('avitolog_audit_prefill');
@@ -177,6 +176,80 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
     };
     localStorage.setItem('avitolog_generator_prefill', JSON.stringify(prefill));
     onNavigateToGenerator?.();
+  };
+
+  const handleDownloadReport = () => {
+    if (!result) return;
+
+    const now = new Date();
+    const dateRu = now.toLocaleDateString('ru-RU');
+    const dateIso = now.toISOString().slice(0, 10);
+
+    const lines: string[] = [];
+
+    lines.push('АУДИТ ОБЪЯВЛЕНИЯ');
+    lines.push(`Заголовок: ${input.title || '—'}`);
+    lines.push(`Дата: ${dateRu}`);
+    lines.push('');
+    lines.push(
+      `ОЦЕНКА: ${result.gradeEmoji} ${result.grade} — ${result.totalScore} / ${result.maxScore}`
+    );
+    lines.push('');
+    lines.push('СВОДКА:');
+    lines.push(result.summary || '');
+    lines.push('');
+    lines.push('ПУНКТЫ ЧЕК-ЛИСТА:');
+
+    result.results.forEach((c, i) => {
+      const status = c.passed ? '✓ Пройдено' : '✗ Не пройдено';
+      lines.push(`${i + 1}. ${c.criterion} — ${status}`);
+      if (c.recommendation) {
+        lines.push(`   Рекомендация: ${c.recommendation}`);
+      }
+      if (c.tip) {
+        lines.push(`   Совет: ${c.tip}`);
+      }
+    });
+
+    if (competitorResult) {
+      lines.push('');
+      lines.push('СРАВНЕНИЕ С КОНКУРЕНТАМИ:');
+      lines.push(`Медиана цен: ${Math.round(competitorResult.median)} ₽`);
+      lines.push(
+        `Ваша цена: ${
+          competitorResult.userPrice == null ? '—' : `${competitorResult.userPrice} ₽`
+        }`
+      );
+      if (competitorResult.priceVerdict) {
+        lines.push(competitorResult.priceVerdict);
+      }
+      if (competitorResult.sharedWords?.length) {
+        lines.push(`Общие слова: ${competitorResult.sharedWords.join(', ')}`);
+      }
+      if (competitorResult.missingKeywords?.length) {
+        lines.push(
+          `Есть у конкурентов, нет у вас: ${competitorResult.missingKeywords.join(', ')}`
+        );
+      }
+      if (competitorResult.recommendations?.length) {
+        lines.push('Рекомендации:');
+        competitorResult.recommendations.forEach((rec, i) => {
+          lines.push(`${i + 1}. ${rec}`);
+        });
+      }
+    }
+
+    const reportText = lines.join('\n');
+
+    const blob = new Blob([reportText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `audit-report-${dateIso}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -355,6 +428,15 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
                   className="px-3 py-1.5 text-sm font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors"
                 >
                   {justSaved ? 'Сохранено' : 'Сохранить результат'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadReport}
+                  disabled={!result}
+                  className="px-3 py-1.5 text-sm font-medium rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <Download className="w-4 h-4" />
+                  Скачать отчёт
                 </button>
                 <div className="flex items-center gap-2">
                   <span className="text-2xl">{result.gradeEmoji}</span>
