@@ -4,6 +4,7 @@ export interface GeneratorInput {
   utp: string;
   price: string;
   targetAudience: string;
+  condition?: string; // "новое" | "б/у" | "восстановленное"
 }
 
 export interface GeneratedListing {
@@ -14,213 +15,178 @@ export interface GeneratedListing {
 }
 
 export function generateListing(input: GeneratorInput): GeneratedListing {
-  const { product, niche, utp, price, targetAudience } = input;
-
-  const titles = generateTitles(product, niche, utp);
+  const titles = generateTitles(input);
   const description = generateDescription(input);
   const priceArgument = generatePriceArgument(input);
-  const keywords = generateKeywords(product, niche);
+  const keywords = generateKeywords(input.product, input.niche);
 
   return { titles, description, priceArgument, keywords };
 }
 
-function generateTitles(product: string, niche: string, utp: string): string[] {
+function generateTitles(input: GeneratorInput): string[] {
+  const { product, niche, utp } = input;
+  const p = product.trim();
+  const n = niche.trim();
+
   const variants: string[] = [];
-  const productClean = product.trim();
-  const nicheClean = niche.trim();
 
-  // Вариант 1: Продукт + ключевая характеристика + выгода
-  variants.push(`${productClean} | ${nicheClean} — быстрая доставка по РФ`);
+  // Вариант 1: продукт + ниша + выгода
+  variants.push(`${p} | ${n} — быстрая доставка по РФ`);
 
-  // Вариант 2: Продукт + разделитель + УТП
-  if (utp) {
-    variants.push(`${productClean} — ${utp}`);
+  // Вариант 2: продукт + УТП (если есть)
+  if (utp.trim()) {
+    variants.push(`${p} — ${utp.trim()}`);
   } else {
-    variants.push(`${productClean} | Новое | Гарантия качества`);
+    variants.push(`${p} | ${n} | Гарантия качества`);
   }
 
-  // Вариант 3: Продукт + для всех + выгода
-  variants.push(`${productClean} для всех — выгодно и надёжно`);
+  // Вариант 3: продукт + для кого
+  variants.push(`${p} для всех — выгодно и надёжно`);
 
-  // Вариант 4: С акцентом на нишу
-  variants.push(`${nicheClean}: ${productClean} — лучшее предложение`);
+  // Вариант 4: ниша + продукт
+  variants.push(`${n}: ${p} — лучшее предложение`);
 
-  // Вариант 5: С конкретикой
-  variants.push(`${productClean} | ${nicheClean} | Честная цена`);
+  // Вариант 5: продукт + ниша + честная цена
+  variants.push(`${p} | ${n} | Честная цена`);
 
-  return variants;
+  // Убираем запрещённые начала (на всякий случай)
+  return variants.map(v => v.replace(/^(Продам|Купить|Срочно|Дёшево)\s*/i, '').trim());
 }
 
 function generateDescription(input: GeneratorInput): string {
-  const { product, niche, utp, price, targetAudience } = input;
-
-  const parts: string[] = [];
+  const { product, niche, utp, price, targetAudience, condition } = input;
+  const p = product.trim();
+  const n = niche.trim();
   const hasUtp = utp.trim().length > 0;
   const hasAudience = targetAudience.trim().length > 0;
   const hasPrice = price.trim().length > 0;
+  const cond = (condition || 'новое').toLowerCase();
 
-  // Крючок — привлекаем внимание
-  parts.push(`🔥 Ищете ${product.toLowerCase()}? Вы по адресу!`);
-  parts.push('');
+  const parts: string[] = [];
 
-  // Выгода для покупателя
+  // БЛОК 1: ВОПРОС-БОЛЬ
+  parts.push(`🔥 Ищете ${p.toLowerCase()}?`);
   if (hasAudience) {
-    parts.push(`Отличное предложение для ${targetAudience.toLowerCase()}!`);
+    parts.push(`Отличное предложение для вас, если вы ищете ${targetAudience.toLowerCase()}.`);
   } else {
-    parts.push(`Предлагаем ${product.toLowerCase()} в категории «${niche}» по честной цене.`);
+    parts.push(`Предлагаем ${p.toLowerCase()} в категории «${n}» по честной цене.`);
   }
   parts.push('');
 
-  // Что получает покупатель
+  // БЛОК 2: ПРИЗЫВ К ДЕЙСТВИЮ (в начале, как в примере)
+  parts.push(`📞 Звоните или пишите прямо сейчас — отвечу на все вопросы!`);
+  parts.push('');
+
+  // БЛОК 3: СУТЬ ПРЕДЛОЖЕНИЯ
   parts.push(`✅ Что вы получаете:`);
-  parts.push(`• ${product} — категория «${niche}»`);
+  parts.push(`• ${p} — категория «${n}»`);
   if (hasUtp) {
     parts.push(`• ${utp}`);
   }
-  parts.push(`• Качество, подтверждённое опытом и отзывами`);
+  parts.push(`• Состояние: ${cond}`);
   parts.push(`• Надёжная упаковка и бережная доставка`);
   parts.push('');
 
-  // Подробности
-  parts.push(`📋 Подробности:`);
-  parts.push(`• Категория: ${niche}`);
-  parts.push(`• Состояние: новое, в оригинальной упаковке`);
-  if (hasAudience) {
-    parts.push(`• Идеально подходит для: ${targetAudience}`);
-  }
-  if (hasUtp) {
-    parts.push(`• Главное преимущество: ${utp}`);
-  }
-  parts.push('');
-
-  // Почему стоит купить именно у нас
+  // БЛОК 4: ВЫГОДЫ ПОКУПАТЕЛЯ
   parts.push(`💡 Почему выбирают нас:`);
   parts.push(`• Честная цена без скрытых наценок`);
   parts.push(`• Быстрая обработка — отправим в день заказа`);
   parts.push(`• Безопасная сделка через Авито`);
   parts.push(`• Гарантия: если что-то не так — вернём деньги`);
+  if (hasAudience) {
+    parts.push(`• Идеально подходит для: ${targetAudience}`);
+  }
   parts.push('');
 
-  // Условия доставки и оплаты
-  parts.push(`📦 Доставка и оплата:`);
-  parts.push(`• Авито Доставка — быстро и безопасно`);
-  parts.push(`• СДЭК, Почта России — по всей стране`);
-  parts.push(`• Самовывоз — возможен (уточняйте)`);
-  parts.push(`• Оплата: карта, наличные, безопасная сделка`);
-  parts.push('');
-
-  // Аргументация цены
+  // БЛОК 5: АРГУМЕНТАЦИЯ ЦЕНЫ
   if (hasPrice) {
     parts.push(`💰 Почему такая цена:`);
-    parts.push(`Цена ${price} ₽ — оптимальная для ${product.toLowerCase()} в категории «${niche}».`);
-    if (hasUtp) {
-      parts.push(`В эту стоимость уже включено: ${utp.toLowerCase()}.`);
-    }
-    parts.push(`Вы получаете качественный товар без переплат посредникам.`);
+    parts.push(`Цена ${price} ₽, потому что вы получаете: ${hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов'}.`);
+    parts.push(`Аналогичные предложения стоят в диапазоне от ${estimateMin(price)} до ${estimateMax(price)} ₽.`);
+    parts.push('');
+  } else {
+    parts.push(`💰 Цена не указана.`);
+    parts.push(`Укажите цену — объявления с ценой получают больше просмотров.`);
     parts.push('');
   }
 
-  // CTA — призыв к действию
-  parts.push(`📞 Действуйте!`);
-  parts.push(`Звоните или пишите прямо сейчас — отвечу на все вопросы за 5 минут!`);
-  parts.push(`⭐ Добавьте объявление в избранное, чтобы не потерять.`);
-  if (hasPrice) {
-    parts.push(`⚡ Успейте забрать по выгодной цене — количество ограничено!`);
-  }
+  // БЛОК 6: БОНУС
+  parts.push(`🎁 Бонус:`);
+  parts.push(`• Добавьте объявление в избранное, чтобы не потерять.`);
+  parts.push(`• Быстрая консультация по использованию — бесплатно.`);
+  parts.push('');
+
+  // Финальный CTA (повтор)
+  parts.push(`📞 Звоните или пишите прямо сейчас — отвечу на все вопросы!`);
 
   const description = parts.join('\n');
-
-  // Обрезаем до 3000 знаков
-  if (description.length > 3000) {
-    return description.substring(0, 2997) + '...';
-  }
-
-  return description;
+  return description.length > 3000 ? description.substring(0, 2997) + '...' : description;
 }
 
 function generatePriceArgument(input: GeneratorInput): string {
   const { product, price, utp, niche } = input;
-
-  const parts: string[] = [];
+  const p = product.trim();
+  const n = niche.trim();
   const hasPrice = price.trim().length > 0;
   const hasUtp = utp.trim().length > 0;
 
   if (!hasPrice) {
-    parts.push(`💡 Рекомендация по ценообразованию:`);
-    parts.push('');
-    parts.push(`Для товара «${product}» в категории «${niche}» рекомендуется:`);
-    parts.push(`• Изучите 10-15 аналогичных объявлений конкурентов`);
-    parts.push(`• Установите цену в среднем диапазоне рынка`);
-    parts.push(`• Если есть УТП — можно ставить выше среднего на 10-15%`);
-    parts.push(`• Используйте психологические цены (990, 9990, 49990)`);
-    return parts.join('\n');
+    return [
+      `💡 Рекомендация по ценообразованию:`,
+      ``,
+      `Для «${p}» в категории «${n}» рекомендуется:`,
+      `• Изучите 10–15 аналогичных объявлений конкурентов`,
+      `• Установите цену в среднем диапазоне рынка`,
+      `• Если есть УТП — можно ставить выше среднего на 10–15%`,
+      `• Используйте психологические цены (990, 9990, 49990)`,
+    ].join('\n');
   }
 
-  const priceNum = parseFloat(price.replace(/[^\d]/g, ''));
-  const minPrice = isNaN(priceNum) ? '—' : Math.round(priceNum * 0.75).toLocaleString('ru-RU');
-  const maxPrice = isNaN(priceNum) ? '—' : Math.round(priceNum * 1.35).toLocaleString('ru-RU');
-  const avgPrice = isNaN(priceNum) ? '—' : Math.round(priceNum * 1.05).toLocaleString('ru-RU');
+  const min = estimateMin(price);
+  const max = estimateMax(price);
 
-  parts.push(`💰 Обоснование цены ${price} ₽:`);
-  parts.push('');
-  parts.push(`Цена на «${product}» сформирована честно и прозрачно:`);
-  parts.push('');
-  parts.push(`📊 Анализ рынка (категория «${niche}»):`);
-  parts.push(`• Минимальная цена аналогов: от ${minPrice} ₽`);
-  parts.push(`• Средняя рыночная цена: ${avgPrice} ₽`);
-  parts.push(`• Максимальная цена: до ${maxPrice} ₽`);
-  parts.push(`• Наша цена: ${price} ₽ — в оптимальном диапазоне`);
-  parts.push('');
+  return [
+    `💰 Обоснование цены ${price} ₽:`,
+    ``,
+    `Цена X ₽, потому что вы получаете: ${hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов'}.`,
+    `Аналогичные предложения стоят от ${min} до ${max} ₽.`,
+    ``,
+    `📦 В стоимость ${price} ₽ уже включено:`,
+    `• Качественный товар без скрытых дефектов`,
+    `• Надёжная упаковка для безопасной доставки`,
+    `• Консультация по использованию`,
+    `• Гарантия обмена/возврата в течение 14 дней`,
+    ``,
+    `💡 Итого: вы получаете товар полного качества по честной цене, без переплат и скрытых комиссий.`,
+  ].join('\n');
+}
 
-  if (hasUtp) {
-    parts.push(`🎁 Дополнительная ценность:`);
-    parts.push(`• ${utp}`);
-    parts.push(`• Это даёт вам преимущество перед другими предложениями`);
-    parts.push('');
-  }
+function estimateMin(price: string): string {
+  const num = parseFloat(price.replace(/[^\d]/g, ''));
+  return isNaN(num) ? '—' : Math.round(num * 0.75).toLocaleString('ru-RU');
+}
 
-  parts.push(`📦 В стоимость ${price} ₽ уже включено:`);
-  parts.push(`• Качественный товар без скрытых дефектов`);
-  parts.push(`• Надёжная упаковка для безопасной доставки`);
-  parts.push(`• Консультация по использованию и подбору`);
-  parts.push(`• Гарантия обмена/возврата в течение 14 дней`);
-  parts.push(`• Быстрая обработка заказа`);
-  parts.push('');
-  parts.push(`💡 Итого: вы получаете товар полного качества по честной цене, без переплат и скрытых комиссий.`);
-
-  return parts.join('\n');
+function estimateMax(price: string): string {
+  const num = parseFloat(price.replace(/[^\d]/g, ''));
+  return isNaN(num) ? '—' : Math.round(num * 1.35).toLocaleString('ru-RU');
 }
 
 function generateKeywords(product: string, niche: string): string[] {
   const words = new Set<string>();
-
-  // Основной продукт
   words.add(product.toLowerCase());
   words.add(niche.toLowerCase());
 
-  // Разбиваем на слова
   product.toLowerCase().split(/\s+/).forEach(w => {
     const clean = w.replace(/[^\wа-яё]/gi, '');
     if (clean.length > 2) words.add(clean);
   });
-
   niche.toLowerCase().split(/\s+/).forEach(w => {
     const clean = w.replace(/[^\wа-яё]/gi, '');
     if (clean.length > 2) words.add(clean);
   });
 
-  // Общие ключевые слова для Авито
-  const commonKeywords = [
-    'купить', 'продажа', 'доставка', 'новый', 'качественный',
-    'выгодно', 'оригинал', 'гарантия', 'бесплатно', 'акция',
-  ];
-  commonKeywords.forEach(k => words.add(k));
-
-  // Связанные фразы
-  const productWords = product.toLowerCase().split(/\s+/).filter(w => w.length > 3);
-  if (productWords.length > 1) {
-    words.add(productWords.join(' '));
-  }
+  const common = ['купить', 'продажа', 'доставка', 'новый', 'качественный', 'выгодно', 'оригинал', 'гарантия', 'бесплатно', 'акция'];
+  common.forEach(k => words.add(k));
 
   return Array.from(words).slice(0, 15);
 }
