@@ -1,10 +1,12 @@
+export type ItemCondition = 'new' | 'used' | 'refurbished';
+
 export interface GeneratorInput {
   product: string;
   niche: string;
   utp: string;
   price: string;
   targetAudience: string;
-  condition?: string; // "новое" | "б/у" | "восстановленное"
+  condition?: ItemCondition;
 }
 
 export interface GeneratedListing {
@@ -30,27 +32,135 @@ function generateTitles(input: GeneratorInput): string[] {
 
   const variants: string[] = [];
 
-  // Вариант 1: продукт + ниша + выгода
   variants.push(`${p} | ${n} — быстрая доставка по РФ`);
 
-  // Вариант 2: продукт + УТП (если есть)
   if (utp.trim()) {
     variants.push(`${p} — ${utp.trim()}`);
   } else {
     variants.push(`${p} | ${n} | Гарантия качества`);
   }
 
-  // Вариант 3: продукт + для кого
   variants.push(`${p} для всех — выгодно и надёжно`);
-
-  // Вариант 4: ниша + продукт
   variants.push(`${n}: ${p} — лучшее предложение`);
-
-  // Вариант 5: продукт + ниша + честная цена
   variants.push(`${p} | ${n} | Честная цена`);
 
-  // Убираем запрещённые начала (на всякий случай)
   return variants.map(v => v.replace(/^(Продам|Купить|Срочно|Дёшево)\s*/i, '').trim());
+}
+
+const AUDIENCE_NOUNS: Record<string, string> = {
+  люди: 'людей',
+  человек: 'человека',
+  покупатели: 'покупателей',
+  покупатель: 'покупателя',
+  клиенты: 'клиентов',
+  клиент: 'клиента',
+  семьи: 'семей',
+  семья: 'семьи',
+  родители: 'родителей',
+  родитель: 'родителя',
+  женщины: 'женщин',
+  женщина: 'женщины',
+  мужчины: 'мужчин',
+  мужчина: 'мужчины',
+  студенты: 'студентов',
+  студент: 'студента',
+  девушки: 'девушек',
+  девушка: 'девушки',
+  парни: 'парней',
+  парень: 'парня',
+  специалисты: 'специалистов',
+  специалист: 'специалиста',
+  мастера: 'мастеров',
+  мастер: 'мастера',
+  владельцы: 'владельцев',
+  владелец: 'владельца',
+  водители: 'водителей',
+  водитель: 'водителя',
+  пользователи: 'пользователей',
+  пользователь: 'пользователя',
+  любители: 'любителей',
+  любитель: 'любителя',
+  профессионалы: 'профессионалов',
+  профессионал: 'профессионала',
+  новички: 'новичков',
+  новичок: 'новичка',
+  геймеры: 'геймеров',
+  геймер: 'геймера',
+};
+
+function declineAudienceWord(word: string): string | null {
+  const lower = word.toLowerCase();
+  if (/щие$/i.test(lower)) return lower.replace(/щие$/i, 'щих');
+  if (/щий$/i.test(lower)) return lower.replace(/щий$/i, 'щего');
+  if (/щая$/i.test(lower)) return lower.replace(/щая$/i, 'щей');
+  if (/щее$/i.test(lower)) return lower.replace(/щее$/i, 'щего');
+  if (/ые$/i.test(lower)) return lower.replace(/ые$/i, 'ых');
+  if (/ие$/i.test(lower)) return lower.replace(/ие$/i, 'их');
+  if (/ая$/i.test(lower)) return lower.replace(/ая$/i, 'ой');
+  if (/яя$/i.test(lower)) return lower.replace(/яя$/i, 'ей');
+  if (/ый$/i.test(lower)) return lower.replace(/ый$/i, 'ого');
+  if (/ий$/i.test(lower)) return lower.replace(/ий$/i, 'его');
+  if (/ое$/i.test(lower)) return lower.replace(/ое$/i, 'ого');
+  return null;
+}
+
+function isParticiple(word: string): boolean {
+  return /щ(?:ие|ий|ая|ее)$/i.test(word);
+}
+
+function audienceGenitive(raw: string): string | null {
+  const text = raw.trim().replace(/\s+/g, ' ').replace(/[.!?,;:]+$/g, '');
+  if (!text) return null;
+
+  const clauses = text.split(',').map((part) => part.trim()).filter(Boolean);
+  const declined: string[] = [];
+
+  for (let i = 0; i < clauses.length; i++) {
+    const words = clauses[i].split(/\s+/);
+    if (i === 0) {
+      const nounIndex = words.findIndex((word) => AUDIENCE_NOUNS[word.toLowerCase()]);
+      if (nounIndex === -1) return null;
+
+      const out: string[] = [];
+      for (let w = 0; w < nounIndex; w++) {
+        const modifier = declineAudienceWord(words[w]);
+        if (!modifier) return null;
+        out.push(modifier);
+      }
+      out.push(AUDIENCE_NOUNS[words[nounIndex].toLowerCase()]);
+
+      const rest = words.slice(nounIndex + 1);
+      if (rest.length > 0) {
+        if (!isParticiple(rest[0])) return null;
+        const participle = declineAudienceWord(rest[0]);
+        if (!participle) return null;
+        out.push(participle, ...rest.slice(1));
+      }
+      declined.push(out.join(' '));
+      continue;
+    }
+
+    if (!isParticiple(words[0] ?? '')) return null;
+    const participle = declineAudienceWord(words[0]);
+    if (!participle) return null;
+    declined.push([participle, ...words.slice(1)].join(' '));
+  }
+
+  return declined.join(', ');
+}
+
+function statedPrice(price: string): number | null {
+  const digits = price.replace(/[^\d]/g, '');
+  if (!digits) return null;
+  const value = Number(digits);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return value;
+}
+
+function conditionLabel(condition?: ItemCondition): string {
+  if (condition === 'used') return 'б/у';
+  if (condition === 'refurbished') return 'восстановленное';
+  return 'новое';
 }
 
 function generateDescription(input: GeneratorInput): string {
@@ -59,21 +169,26 @@ function generateDescription(input: GeneratorInput): string {
   const n = niche.trim();
   const hasUtp = utp.trim().length > 0;
   const hasAudience = targetAudience.trim().length > 0;
-  const hasPrice = price.trim().length > 0;
-  const cond = (condition || 'новое').toLowerCase();
+  const hasPrice = statedPrice(price) != null;
+  const audienceFor = hasAudience ? audienceGenitive(targetAudience) : null;
+  const cond = conditionLabel(condition);
 
   const parts: string[] = [];
 
   // БЛОК 1: ВОПРОС-БОЛЬ
   parts.push(`🔥 Ищете ${p.toLowerCase()}?`);
   if (hasAudience) {
-    parts.push(`Отличное предложение для вас, если вы ищете ${targetAudience.toLowerCase()}.`);
+    parts.push(
+      audienceFor
+        ? `Отличное предложение для ${audienceFor}!`
+        : `Отличное предложение — для вас, если вы ищете ${product.toLowerCase()}.`,
+    );
   } else {
     parts.push(`Предлагаем ${p.toLowerCase()} в категории «${n}» по честной цене.`);
   }
   parts.push('');
 
-  // БЛОК 2: ПРИЗЫВ К ДЕЙСТВИЮ (в начале, как в примере)
+  // БЛОК 2: ПРИЗЫВ К ДЕЙСТВИЮ
   parts.push(`📞 Звоните или пишите прямо сейчас — отвечу на все вопросы!`);
   parts.push('');
 
@@ -94,15 +209,17 @@ function generateDescription(input: GeneratorInput): string {
   parts.push(`• Безопасная сделка через Авито`);
   parts.push(`• Гарантия: если что-то не так — вернём деньги`);
   if (hasAudience) {
-    parts.push(`• Идеально подходит для: ${targetAudience}`);
+    parts.push(audienceFor ? `• Идеально подходит для: ${audienceFor}` : `• Аудитория: ${targetAudience.trim()}`);
   }
   parts.push('');
 
   // БЛОК 5: АРГУМЕНТАЦИЯ ЦЕНЫ
   if (hasPrice) {
+    const min = estimateMin(price);
+    const max = estimateMax(price);
     parts.push(`💰 Почему такая цена:`);
     parts.push(`Цена ${price} ₽, потому что вы получаете: ${hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов'}.`);
-    parts.push(`Аналогичные предложения стоят в диапазоне от ${estimateMin(price)} до ${estimateMax(price)} ₽.`);
+    parts.push(`Аналогичные предложения стоят в диапазоне от ${min} до ${max} ₽.`);
     parts.push('');
   } else {
     parts.push(`💰 Цена не указана.`);
@@ -116,7 +233,7 @@ function generateDescription(input: GeneratorInput): string {
   parts.push(`• Быстрая консультация по использованию — бесплатно.`);
   parts.push('');
 
-  // Финальный CTA (повтор)
+  // Финальный CTA
   parts.push(`📞 Звоните или пишите прямо сейчас — отвечу на все вопросы!`);
 
   const description = parts.join('\n');
@@ -127,18 +244,14 @@ function generatePriceArgument(input: GeneratorInput): string {
   const { product, price, utp, niche } = input;
   const p = product.trim();
   const n = niche.trim();
-  const hasPrice = price.trim().length > 0;
+  const priceNum = statedPrice(price);
   const hasUtp = utp.trim().length > 0;
 
-  if (!hasPrice) {
+  if (priceNum == null) {
     return [
-      `💡 Рекомендация по ценообразованию:`,
+      `Цена не указана`,
       ``,
-      `Для «${p}» в категории «${n}» рекомендуется:`,
-      `• Изучите 10–15 аналогичных объявлений конкурентов`,
-      `• Установите цену в среднем диапазоне рынка`,
-      `• Если есть УТП — можно ставить выше среднего на 10–15%`,
-      `• Используйте психологические цены (990, 9990, 49990)`,
+      `Рекомендация: укажите цену в объявлении. Не оставляйте 0 ₽ — покупатель не увидит стоимость и не сравнит вас с рынком. Посмотрите 10–15 аналогов и поставьте цену в среднем диапазоне; если есть УТП, можно взять на 10–15% выше.`,
     ].join('\n');
   }
 
@@ -148,7 +261,7 @@ function generatePriceArgument(input: GeneratorInput): string {
   return [
     `💰 Обоснование цены ${price} ₽:`,
     ``,
-    `Цена X ₽, потому что вы получаете: ${hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов'}.`,
+    `Цена ${price} ₽, потому что вы получаете: ${hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов'}.`,
     `Аналогичные предложения стоят от ${min} до ${max} ₽.`,
     ``,
     `📦 В стоимость ${price} ₽ уже включено:`,

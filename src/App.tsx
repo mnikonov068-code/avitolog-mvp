@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { ClipboardCheck, Sparkles, LayoutDashboard, Zap } from 'lucide-react';
+import { ClipboardCheck, Sparkles, LayoutDashboard, Zap, ClipboardList } from 'lucide-react';
 import AuditTool from './components/AuditTool';
 import GeneratorTool from './components/GeneratorTool';
+import BriefTool from './components/BriefTool';
 
-type Tab = 'audit' | 'generator';
+type Tab = 'audit' | 'generator' | 'brief';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('audit');
@@ -37,7 +38,7 @@ export default function App() {
       {/* Navigation Tabs */}
       <div className="bg-white/60 backdrop-blur-sm border-b border-gray-200/60">
         <div className="max-w-6xl mx-auto px-4">
-          <nav className="flex gap-1">
+          <nav className="flex gap-1 overflow-x-auto">
             <button
               onClick={() => setActiveTab('audit')}
               className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium border-b-2 transition-all ${
@@ -60,6 +61,17 @@ export default function App() {
               <Sparkles className="w-4 h-4" />
               Генератор объявлений
             </button>
+            <button
+              onClick={() => setActiveTab('brief')}
+              className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium border-b-2 transition-all whitespace-nowrap shrink-0 ${
+                activeTab === 'brief'
+                  ? 'border-emerald-600 text-emerald-600 bg-emerald-50/50'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 hover:bg-gray-50'
+              } rounded-t-lg`}
+            >
+              <ClipboardList className="w-4 h-4" />
+              Конструктор брифа
+            </button>
           </nav>
         </div>
       </div>
@@ -68,6 +80,7 @@ export default function App() {
       <main className="max-w-6xl mx-auto px-4 py-8">
         {activeTab === 'audit' && <AuditTool />}
         {activeTab === 'generator' && <GeneratorTool />}
+        {activeTab === 'brief' && <BriefTool />}
       </main>
 
       {/* Footer */}
@@ -78,7 +91,7 @@ export default function App() {
               Авитолог — инструменты для эффективного продвижения на Авито
             </p>
             <p className="text-xs text-gray-400">
-              MVP v1.0 • Аудит + Генератор
+              MVP v1.0 • Аудит + Генератор + Бриф
             </p>
           </div>
         </div>
