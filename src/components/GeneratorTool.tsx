@@ -1,6 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Sparkles, Copy, Check, Tag, FileText, DollarSign, Search, Lightbulb } from 'lucide-react';
-import { generateListing, GeneratorInput, GeneratedListing } from '../utils/generatorLogic';
+import { generateListing, GeneratorInput, GeneratedListing, ItemCondition, Tone } from '../utils/generatorLogic';
+
+const TONE_OPTIONS: { value: Tone; label: string }[] = [
+  { value: 'friendly', label: 'Дружелюбный' },
+  { value: 'expert', label: 'Экспертный' },
+  { value: 'urgent', label: 'Срочный' },
+];
 
 export default function GeneratorTool() {
   const [input, setInput] = useState<GeneratorInput>({
@@ -10,13 +16,14 @@ export default function GeneratorTool() {
     price: '',
     targetAudience: '',
     condition: 'new',
+    tone: 'friendly',
   });
 
   const [result, setResult] = useState<GeneratedListing | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [selectedTitle, setSelectedTitle] = useState(0);
+  const [selectedDesc, setSelectedDesc] = useState(0);
 
-  // Чтение prefill из localStorage (из «Аудита»)
   useEffect(() => {
     try {
       const raw = localStorage.getItem('avitolog_generator_prefill');
@@ -46,6 +53,7 @@ export default function GeneratorTool() {
     const generated = generateListing(input);
     setResult(generated);
     setSelectedTitle(0);
+    setSelectedDesc(0);
   };
 
   const handleReset = () => {
@@ -56,6 +64,7 @@ export default function GeneratorTool() {
       price: '',
       targetAudience: '',
       condition: 'new',
+      tone: 'friendly',
     });
     setResult(null);
   };
@@ -65,6 +74,9 @@ export default function GeneratorTool() {
     setCopiedField(field);
     setTimeout(() => setCopiedField(null), 2000);
   };
+
+  const safeTitle = result ? Math.min(selectedTitle, result.titles.length - 1) : 0;
+  const safeDesc = result ? Math.min(selectedDesc, result.descriptions.length - 1) : 0;
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -78,10 +90,8 @@ export default function GeneratorTool() {
         </p>
       </div>
 
-      {/* Форма ввода */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
         <div className="space-y-5">
-          {/* Товар */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               <Tag className="w-4 h-4 inline mr-1 text-gray-500" />
@@ -96,7 +106,6 @@ export default function GeneratorTool() {
             />
           </div>
 
-          {/* Ниша */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               <Search className="w-4 h-4 inline mr-1 text-gray-500" />
@@ -111,7 +120,6 @@ export default function GeneratorTool() {
             />
           </div>
 
-          {/* УТП */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               <Lightbulb className="w-4 h-4 inline mr-1 text-gray-500" />
@@ -126,7 +134,6 @@ export default function GeneratorTool() {
             />
           </div>
 
-          {/* Цена */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               <DollarSign className="w-4 h-4 inline mr-1 text-gray-500" />
@@ -167,7 +174,6 @@ export default function GeneratorTool() {
             </div>
           </div>
 
-          {/* Целевая аудитория */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Целевая аудитория
@@ -181,7 +187,28 @@ export default function GeneratorTool() {
             />
           </div>
 
-          {/* Кнопки */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Тон объявления
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {TONE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setInput({ ...input, tone: opt.value })}
+                  className={`px-3 py-1.5 text-sm rounded-lg border transition-colors ${
+                    input.tone === opt.value
+                      ? 'bg-purple-600 text-white border-purple-600'
+                      : 'bg-white text-gray-700 border-gray-300 hover:border-purple-300 hover:bg-purple-50'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="flex gap-3 pt-4">
             <button
               onClick={handleGenerate}
@@ -201,10 +228,8 @@ export default function GeneratorTool() {
         </div>
       </div>
 
-      {/* Результаты */}
       {result && (
         <div className="space-y-6 animate-fade-in">
-          {/* Заголовки */}
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
@@ -212,19 +237,13 @@ export default function GeneratorTool() {
                 Варианты заголовков
               </h3>
               <button
-                onClick={() => copyToClipboard(result.titles[selectedTitle], 'title')}
+                onClick={() => copyToClipboard(result.titles[safeTitle], 'title')}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
               >
                 {copiedField === 'title' ? (
-                  <>
-                    <Check className="w-4 h-4 text-green-600" />
-                    Скопировано
-                  </>
+                  <><Check className="w-4 h-4 text-green-600" />Скопировано</>
                 ) : (
-                  <>
-                    <Copy className="w-4 h-4" />
-                    Копировать
-                  </>
+                  <><Copy className="w-4 h-4" />Копировать</>
                 )}
               </button>
             </div>
@@ -234,16 +253,14 @@ export default function GeneratorTool() {
                 <div
                   key={index}
                   className={`w-full text-left p-3 rounded-lg border transition-all ${
-                    selectedTitle === index
+                    safeTitle === index
                       ? 'border-purple-300 bg-purple-50 ring-1 ring-purple-200'
                       : 'border-gray-200 bg-gray-50'
                   }`}
                 >
                   <div className="flex items-center gap-2">
                     <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                      selectedTitle === index
-                        ? 'bg-purple-200 text-purple-800'
-                        : 'bg-gray-200 text-gray-600'
+                      safeTitle === index ? 'bg-purple-200 text-purple-800' : 'bg-gray-200 text-gray-600'
                     }`}>
                       #{index + 1}
                     </span>
@@ -252,7 +269,7 @@ export default function GeneratorTool() {
                       type="button"
                       onClick={() => setSelectedTitle(index)}
                       className={`shrink-0 px-3 py-1 text-xs font-medium rounded-lg transition-colors ${
-                        selectedTitle === index
+                        safeTitle === index
                           ? 'bg-purple-600 text-white'
                           : 'bg-white text-purple-700 border border-purple-200 hover:bg-purple-100'
                       }`}
@@ -267,54 +284,72 @@ export default function GeneratorTool() {
 
             <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-purple-700 mb-1">Заголовок</p>
-              <p className="text-sm font-medium text-purple-900">
-                {result.titles[selectedTitle]}
-              </p>
+              <p className="text-sm font-medium text-purple-900">{result.titles[safeTitle]}</p>
             </div>
           </div>
 
-          {/* Описание */}
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
                 <FileText className="w-5 h-5 text-green-500" />
-                Описание
+                Варианты описания
               </h3>
               <button
-                onClick={() => copyToClipboard(result.description, 'description')}
+                onClick={() => copyToClipboard(result.descriptions[safeDesc], 'description')}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
               >
                 {copiedField === 'description' ? (
-                  <>
-                    <Check className="w-4 h-4 text-green-600" />
-                    Скопировано
-                  </>
+                  <><Check className="w-4 h-4 text-green-600" />Скопировано</>
                 ) : (
-                  <>
-                    <Copy className="w-4 h-4" />
-                    Копировать
-                  </>
+                  <><Copy className="w-4 h-4" />Копировать</>
                 )}
               </button>
             </div>
-            <pre className="text-sm text-gray-800 bg-gray-50 p-4 rounded-lg whitespace-pre-wrap font-sans leading-relaxed border border-gray-100">
-              {result.description}
-            </pre>
-            <div className="flex items-center justify-between mt-2">
-              <p className="text-xs text-gray-500">
-                {result.description.length} / 3000 символов
-              </p>
-              <div className={`text-xs px-2 py-0.5 rounded-full ${
-                result.description.length <= 3000
-                  ? 'bg-green-100 text-green-700'
-                  : 'bg-red-100 text-red-700'
-              }`}>
-                {result.description.length <= 3000 ? '✓ В лимите' : '✗ Превышен лимит'}
-              </div>
+
+            <div className="space-y-2 mb-3">
+              {result.descriptions.map((desc, index) => (
+                <div
+                  key={index}
+                  className={`w-full text-left p-3 rounded-lg border transition-all ${
+                    safeDesc === index
+                      ? 'border-green-300 bg-green-50 ring-1 ring-green-200'
+                      : 'border-gray-200 bg-gray-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                      safeDesc === index ? 'bg-green-200 text-green-800' : 'bg-gray-200 text-gray-600'
+                    }`}>
+                      Вариант {index + 1}
+                    </span>
+                    <span className="text-xs text-gray-500">{desc.length} знаков</span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDesc(index)}
+                      className={`ml-auto shrink-0 px-3 py-1 text-xs font-medium rounded-lg transition-colors ${
+                        safeDesc === index
+                          ? 'bg-green-600 text-white'
+                          : 'bg-white text-green-700 border border-green-200 hover:bg-green-100'
+                      }`}
+                    >
+                      {safeDesc === index ? 'Выбран' : 'Выбрать'}
+                    </button>
+                  </div>
+                  <pre className="text-xs text-gray-800 whitespace-pre-wrap font-sans leading-relaxed">
+                    {desc}
+                  </pre>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-green-50 border border-green-200 rounded-lg p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-green-700 mb-1">Описание</p>
+              <pre className="text-sm text-green-900 whitespace-pre-wrap font-sans leading-relaxed">
+                {result.descriptions[safeDesc]}
+              </pre>
             </div>
           </div>
 
-          {/* Аргументация цены */}
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
@@ -326,15 +361,9 @@ export default function GeneratorTool() {
                 className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
               >
                 {copiedField === 'price' ? (
-                  <>
-                    <Check className="w-4 h-4 text-green-600" />
-                    Скопировано
-                  </>
+                  <><Check className="w-4 h-4 text-green-600" />Скопировано</>
                 ) : (
-                  <>
-                    <Copy className="w-4 h-4" />
-                    Копировать
-                  </>
+                  <><Copy className="w-4 h-4" />Копировать</>
                 )}
               </button>
             </div>
@@ -343,7 +372,6 @@ export default function GeneratorTool() {
             </pre>
           </div>
 
-          {/* Ключевые слова */}
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
             <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2 mb-3">
               <Search className="w-5 h-5 text-blue-500" />
