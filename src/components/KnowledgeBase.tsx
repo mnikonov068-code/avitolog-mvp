@@ -8,6 +8,8 @@ interface KnowledgeItem {
   title: string;
   content: string;
   source: string;
+  tags?: string[];
+  modules?: string[];
 }
 
 interface KnowledgeSection {
@@ -28,28 +30,58 @@ const SECTION_FILTERS: { id: string; label: string }[] = [
   { id: 'ad-structure', label: 'Структура объявления' },
 ];
 
-export default function KnowledgeBase() {
+const MODULE_BUTTONS: { id: string; label: string }[] = [
+  { id: 'audit', label: 'Открыть аудит' },
+  { id: 'generator', label: 'Открыть генератор' },
+  { id: 'client-search', label: 'Открыть поиск клиентов' },
+];
+
+interface KnowledgeBaseProps {
+  onNavigateToAudit?: () => void;
+  onNavigateToGenerator?: () => void;
+  onNavigateToClientSearch?: () => void;
+}
+
+function itemMatchesQuery(item: KnowledgeItem, normalizedQuery: string) {
+  if (!normalizedQuery) return true;
+  const haystack = `${item.title} ${item.content} ${item.source} ${(item.tags ?? []).join(' ')}`.toLowerCase();
+  return haystack.includes(normalizedQuery);
+}
+
+export default function KnowledgeBase({
+  onNavigateToAudit,
+  onNavigateToGenerator,
+  onNavigateToClientSearch,
+}: KnowledgeBaseProps) {
   const [query, setQuery] = useState('');
   const [activeSection, setActiveSection] = useState<string>('all');
+  const [activeTag, setActiveTag] = useState<string>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const normalizedQuery = query.trim().toLowerCase();
 
-  // Счётчики по разделам (с учётом текущего поиска)
+  const allTags = useMemo(() => {
+    const tags = new Set<string>();
+    sections.forEach((section) => {
+      section.items.forEach((item) => item.tags?.forEach((tag) => tags.add(tag)));
+    });
+    return Array.from(tags).sort((a, b) => a.localeCompare(b, 'ru'));
+  }, []);
+
+  const matchesItem = (item: KnowledgeItem) => {
+    if (activeTag !== 'all' && !(item.tags ?? []).includes(activeTag)) return false;
+    return itemMatchesQuery(item, normalizedQuery);
+  };
+
   const sectionCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     sections.forEach((section) => {
-      if (!normalizedQuery) {
-        counts[section.id] = section.items.length;
-      } else {
-        counts[section.id] = section.items.filter((item) => {
-          const haystack = `${item.title} ${item.content} ${item.source}`.toLowerCase();
-          return haystack.includes(normalizedQuery);
-        }).length;
-      }
+      counts[section.id] = section.items.filter((item) => matchesItem(item)).length;
     });
     return counts;
-  }, [normalizedQuery]);
+    // matchesItem depends on the filters below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [normalizedQuery, activeTag]);
 
   const totalCount = useMemo(
     () => sections.reduce((sum, s) => sum + s.items.length, 0),
@@ -61,25 +93,26 @@ export default function KnowledgeBase() {
     [sectionCounts]
   );
 
-  // Фильтрация: сначала по разделу, затем по поиску
   const filteredSections = useMemo(() => {
     const bySection =
       activeSection === 'all'
         ? sections
         : sections.filter((s) => s.id === activeSection);
 
-    if (!normalizedQuery) return bySection;
-
     return bySection
       .map((section) => ({
         ...section,
-        items: section.items.filter((item) => {
-          const haystack = `${item.title} ${item.content} ${item.source}`.toLowerCase();
-          return haystack.includes(normalizedQuery);
-        }),
+        items: section.items.filter((item) => matchesItem(item)),
       }))
       .filter((section) => section.items.length > 0);
-  }, [activeSection, normalizedQuery]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSection, normalizedQuery, activeTag]);
+
+  const openModule = (moduleId: string) => {
+    if (moduleId === 'audit') onNavigateToAudit?.();
+    if (moduleId === 'generator') onNavigateToGenerator?.();
+    if (moduleId === 'client-search') onNavigateToClientSearch?.();
+  };
 
   const handleCopy = async (item: KnowledgeItem) => {
     try {
@@ -143,8 +176,36 @@ export default function KnowledgeBase() {
           })}
         </div>
 
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTag('all')}
+            className={`px-2.5 py-1 text-xs rounded-full border ${
+              activeTag === 'all'
+                ? 'bg-amber-600 text-white border-amber-600'
+                : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
+            }`}
+          >
+            Все теги
+          </button>
+          {allTags.map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              onClick={() => setActiveTag(tag)}
+              className={`px-2.5 py-1 text-xs rounded-full border ${
+                activeTag === tag
+                  ? 'bg-amber-600 text-white border-amber-600'
+                  : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'
+              }`}
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+
         <div className="mt-3 text-xs text-gray-500">
-          {normalizedQuery
+          {normalizedQuery || activeTag !== 'all'
             ? `Найдено материалов: ${foundCount}`
             : `Всего материалов: ${totalCount}`}
         </div>
@@ -187,6 +248,29 @@ export default function KnowledgeBase() {
                 <p className="text-sm text-gray-700 whitespace-pre-wrap flex-1">
                   {item.content}
                 </p>
+                {(item.modules ?? []).length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {MODULE_BUTTONS.filter((action) => item.modules?.includes(action.id)).map((action) => (
+                      <button
+                        key={action.id}
+                        type="button"
+                        onClick={() => openModule(action.id)}
+                        className="px-2.5 py-1 text-xs rounded-lg bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+                      >
+                        {action.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {(item.tags ?? []).length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {item.tags?.map((tag) => (
+                      <span key={tag} className="px-2 py-0.5 text-[11px] rounded-full bg-gray-100 text-gray-600">
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <div className="mt-3 pt-3 border-t border-gray-100 text-xs text-gray-500">
                   Источник: {item.source}
                 </div>

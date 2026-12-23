@@ -1,3 +1,5 @@
+import { getBannedPhrases, getTemplates, getToneRules } from './knowledgeRules';
+
 export type ItemCondition = 'new' | 'used' | 'refurbished';
 export type Tone = 'friendly' | 'expert' | 'urgent';
 
@@ -27,12 +29,10 @@ export function generateListing(input: GeneratorInput): GeneratedListing {
   return { titles, descriptions, priceArgument, keywords };
 }
 
-const BANNED_TITLE_STARTS = ['Продам', 'Купить', 'Срочно', 'Дёшево'];
-
 function sanitizeTitle(title: string, product: string): string {
   const trimmed = title.trim();
   const lower = trimmed.toLowerCase();
-  for (const banned of BANNED_TITLE_STARTS) {
+  for (const banned of getBannedPhrases()) {
     if (lower.startsWith(banned.toLowerCase())) {
       return `${product} — ${trimmed.replace(new RegExp(`^${banned}\\s*`, 'i'), '').trim()}`.trim();
     }
@@ -176,43 +176,34 @@ function conditionLabel(condition?: ItemCondition): string {
   return 'новое';
 }
 
+function fillTemplate(template: string, vars: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => vars[key] ?? '');
+}
+
+function fromTemplate(id: string, vars: Record<string, string>, fallback: string): string {
+  const block = getTemplates().find((item) => item.id === id);
+  if (!block?.content) return fallback;
+  return fillTemplate(block.content, vars);
+}
+
 function toneQuestion(tone: Tone, product: string): string {
-  switch (tone) {
-    case 'friendly':
-      return `🔥 Ищете ${product.toLowerCase()}?`;
-    case 'expert':
-      return `📊 Проанализировали рынок: ${product.toLowerCase()} — востребованная позиция.`;
-    case 'urgent':
-      return `⚡ Успейте! ${product.toLowerCase()} — пока есть время, предложение доступно.`;
-    default:
-      return `🔥 Ищете ${product.toLowerCase()}?`;
-  }
+  const rules = getToneRules().generator;
+  const rule = rules[tone] ?? rules.friendly;
+  const template = rule?.question || fromTemplate('questions', {}, 'Ищете {product}?');
+  return fillTemplate(template, { product: product.toLowerCase() });
 }
 
 function toneCta(tone: Tone): string {
-  switch (tone) {
-    case 'friendly':
-      return `📞 Звоните или пишите прямо сейчас — отвечу на все вопросы!`;
-    case 'expert':
-      return `📞 Рекомендую связаться сейчас — отвечу на все вопросы.`;
-    case 'urgent':
-      return `📞 Успейте — звоните прямо сейчас или пишите.`;
-    default:
-      return `📞 Звоните или пишите прямо сейчас — отвечу на все вопросы!`;
-  }
+  const rules = getToneRules().generator;
+  const rule = rules[tone] ?? rules.friendly;
+  return rule?.cta || fromTemplate('cta', {}, 'Звоните или пишите прямо сейчас — отвечу на все вопросы!');
 }
 
 function toneOffer(tone: Tone, product: string): string {
-  switch (tone) {
-    case 'friendly':
-      return `Отличное предложение: ${product} с выгодой для вас.`;
-    case 'expert':
-      return `Рекомендуем: ${product} — оптимальное решение по соотношению цены и качества.`;
-    case 'urgent':
-      return `Пока есть время — ${product} по специальной цене.`;
-    default:
-      return `${product}`;
-  }
+  const rules = getToneRules().generator;
+  const rule = rules[tone] ?? rules.friendly;
+  const template = rule?.offer || '{product}';
+  return fillTemplate(template, { product });
 }
 
 function buildDescriptionBenefits(input: GeneratorInput, tone: Tone): string {
@@ -241,8 +232,8 @@ function buildDescriptionBenefits(input: GeneratorInput, tone: Tone): string {
   parts.push(toneCta(tone));
   parts.push('');
   parts.push(`✅ Что вы получаете:`);
-  parts.push(`• ${p} — категория «${n}»`);
-  if (hasUtp) parts.push(`• ${utp}`);
+  parts.push(`• ${fromTemplate('offer', { product: p, niche: n }, `${p} — категория «${n}»`)}`);
+  if (hasUtp) parts.push(`• ${fromTemplate('benefits', { utp }, utp)}`);
   parts.push(`• Состояние: ${cond}`);
   parts.push(`• Надёжная упаковка и бережная доставка`);
   parts.push('');
@@ -259,7 +250,7 @@ function buildDescriptionBenefits(input: GeneratorInput, tone: Tone): string {
     const min = estimateMin(price);
     const max = estimateMax(price);
     parts.push(`💰 Почему такая цена:`);
-    parts.push(`Цена ${price} ₽, потому что вы получаете: ${hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов'}.`);
+    parts.push(fromTemplate('price', { price, reason: hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов' }, `Цена ${price} ₽, потому что вы получаете: ${hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов'}.`));
     parts.push(`Аналогичные предложения стоят в диапазоне от ${min} до ${max} ₽.`);
     parts.push('');
   } else {
@@ -268,7 +259,7 @@ function buildDescriptionBenefits(input: GeneratorInput, tone: Tone): string {
     parts.push('');
   }
   parts.push(`🎁 Бонус:`);
-  parts.push(`• Добавьте объявление в избранное, чтобы не потерять.`);
+  parts.push(`• ${fromTemplate('bonus', {}, 'Добавьте объявление в избранное, чтобы не потерять.')}`);
   parts.push(`• Быстрая консультация по использованию — бесплатно.`);
   parts.push('');
   parts.push(toneCta(tone));
@@ -296,7 +287,7 @@ function buildDescriptionPrice(input: GeneratorInput, tone: Tone): string {
     const min = estimateMin(price);
     const max = estimateMax(price);
     parts.push(`💰 Почему такая цена:`);
-    parts.push(`Цена ${price} ₽, потому что вы получаете: ${hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов'}.`);
+    parts.push(fromTemplate('price', { price, reason: hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов' }, `Цена ${price} ₽, потому что вы получаете: ${hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов'}.`));
     parts.push(`Аналогичные предложения стоят от ${min} до ${max} ₽ — у нас вы получаете больше.`);
     parts.push('');
   } else {
@@ -307,8 +298,8 @@ function buildDescriptionPrice(input: GeneratorInput, tone: Tone): string {
   parts.push(toneOffer(tone, p));
   parts.push('');
   parts.push(`✅ Что вы получаете:`);
-  parts.push(`• ${p} — категория «${n}»`);
-  if (hasUtp) parts.push(`• ${utp}`);
+  parts.push(`• ${fromTemplate('offer', { product: p, niche: n }, `${p} — категория «${n}»`)}`);
+  if (hasUtp) parts.push(`• ${fromTemplate('benefits', { utp }, utp)}`);
   parts.push(`• Состояние: ${cond}`);
   parts.push('');
   parts.push(`💡 Почему выбирают нас:`);
@@ -342,8 +333,8 @@ function buildDescriptionUrgency(input: GeneratorInput, tone: Tone): string {
     parts.push(`📞 Звоните прямо сейчас или пишите — отвечу быстро.`);
     parts.push('');
     parts.push(`✅ Что вы получаете:`);
-    parts.push(`• ${p} — категория «${n}»`);
-    if (hasUtp) parts.push(`• ${utp}`);
+    parts.push(`• ${fromTemplate('offer', { product: p, niche: n }, `${p} — категория «${n}»`)}`);
+    if (hasUtp) parts.push(`• ${fromTemplate('benefits', { utp }, utp)}`);
     parts.push(`• Состояние: ${cond}`);
     parts.push('');
     if (hasPrice) {
@@ -366,8 +357,8 @@ function buildDescriptionUrgency(input: GeneratorInput, tone: Tone): string {
   parts.push(toneOffer(tone, p));
   parts.push('');
   parts.push(`✅ Что вы получаете:`);
-  parts.push(`• ${p} — категория «${n}»`);
-  if (hasUtp) parts.push(`• ${utp}`);
+  parts.push(`• ${fromTemplate('offer', { product: p, niche: n }, `${p} — категория «${n}»`)}`);
+  if (hasUtp) parts.push(`• ${fromTemplate('benefits', { utp }, utp)}`);
   parts.push(`• Состояние: ${cond}`);
   parts.push('');
   if (hasPrice) {
@@ -375,7 +366,7 @@ function buildDescriptionUrgency(input: GeneratorInput, tone: Tone): string {
     parts.push('');
   }
   parts.push(`🎁 Бонус:`);
-  parts.push(`• Добавьте объявление в избранное, чтобы не потерять.`);
+  parts.push(`• ${fromTemplate('bonus', {}, 'Добавьте объявление в избранное, чтобы не потерять.')}`);
   parts.push(`• Быстрая консультация по использованию — бесплатно.`);
   parts.push('');
   parts.push(`🛡 Гарантия: отвечаем на вопросы до и после покупки.`);
@@ -414,7 +405,11 @@ function generatePriceArgument(input: GeneratorInput): string {
   return [
     `💰 Обоснование цены ${price} ₽:`,
     ``,
-    `Цена ${price} ₽, потому что вы получаете: ${hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов'}.`,
+    fromTemplate(
+      'price',
+      { price, reason: hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов' },
+      `Цена ${price} ₽, потому что вы получаете: ${hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов'}.`,
+    ),
     `Аналогичные предложения стоят от ${min} до ${max} ₽.`,
     ``,
     `📦 В стоимость ${price} ₽ уже включено:`,

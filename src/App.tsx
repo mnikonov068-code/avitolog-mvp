@@ -127,7 +127,13 @@ export default function App() {
         {activeTab === 'client-search' && (
           <ClientSearchTool onNavigateToAudit={() => setActiveTab('audit')} />
         )}
-        {activeTab === 'knowledge' && <KnowledgeBase />}
+        {activeTab === 'knowledge' && (
+          <KnowledgeBase
+            onNavigateToAudit={() => setActiveTab('audit')}
+            onNavigateToGenerator={() => setActiveTab('generator')}
+            onNavigateToClientSearch={() => setActiveTab('client-search')}
+          />
+        )}
         {activeTab === 'parser' && <ParserTool />}
       </main>
 

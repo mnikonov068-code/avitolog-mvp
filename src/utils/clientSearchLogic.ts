@@ -1,5 +1,7 @@
 // src/utils/clientSearchLogic.ts
 
+import { getNicheTemplates, getToneRules, type ClientToneAction } from './knowledgeRules';
+
 export type ClientCategory = 'товар' | 'услуга';
 
 export type ClientProblem =
@@ -106,47 +108,36 @@ function truncate(text: string, maxLength: number): { text: string; truncated: b
 /* ---------- Нишевые шаблоны для Авито ---------- */
 
 function nicheAvitoCore(niche: NichePreset): string {
-  switch (niche) {
-    case 'auto':
-      return 'Заметил, что ваше объявление по запчастям теряется среди конкурентов.';
-    case 'realty':
-      return 'Увидел ваше объявление по недвижимости — есть что улучшить.';
-    case 'services':
-      return 'Заметил, что ваше объявление по услугам не дотягивает до конкурентов.';
-    case 'goods':
-      return 'Увидел ваше объявление — товар хороший, но оформление не дотягивает.';
-    case 'other':
-    default:
-      return '';
-  }
+  return getNicheTemplates()[niche]?.core ?? '';
+}
+
+function nicheOfferText(niche: NichePreset): string {
+  const templates = getNicheTemplates();
+  return templates[niche]?.offer ?? templates.other?.offer ?? '';
 }
 
 /* ---------- Тональные обёртки ---------- */
 
-function toneOpen(tone: Tone, base: string): string {
-  switch (tone) {
-    case 'friendly':
-      return base;
-    case 'expert':
-      return base.replace(/^Заметил/, 'Проанализировал').replace(/^Увидел/, 'Проанализировал');
-    case 'urgent':
-      return `Пока есть время — ${base.charAt(0).toLowerCase()}${base.slice(1)}`;
-    default:
-      return base;
+function applyToneAction(base: string, action: ClientToneAction | undefined): string {
+  if (!action || action.mode === 'identity') return base;
+  if (action.mode === 'prefix') {
+    const rest = action.lowerFirst ? `${base.charAt(0).toLowerCase()}${base.slice(1)}` : base;
+    return `${action.prefix ?? ''}${rest}`;
   }
+  return (action.replacements ?? []).reduce(
+    (text, rule) => text.replace(new RegExp(rule.pattern), rule.replace),
+    base
+  );
+}
+
+function toneOpen(tone: Tone, base: string): string {
+  const rules = getToneRules().clientSearch;
+  return applyToneAction(base, (rules[tone] ?? rules.friendly)?.open);
 }
 
 function toneOffer(tone: Tone, base: string): string {
-  switch (tone) {
-    case 'friendly':
-      return base;
-    case 'expert':
-      return base.replace(/^Могу/, 'Рекомендую').replace(/^Могу сделать/, 'Рекомендую сделать');
-    case 'urgent':
-      return `Успейте — ${base.charAt(0).toLowerCase()}${base.slice(1)}`;
-    default:
-      return base;
-  }
+  const rules = getToneRules().clientSearch;
+  return applyToneAction(base, (rules[tone] ?? rules.friendly)?.offer);
 }
 
 /* ---------- Авито ---------- */
@@ -161,17 +152,15 @@ function buildAvitoVariant(
 
   const parts: string[] = [];
 
-  const nicheCore = nicheAvitoCore(input.nichePreset);
+  const nicheTpl = getNicheTemplates()[input.nichePreset] ?? getNicheTemplates().other;
+  const nicheCore = nicheTpl?.core ?? nicheAvitoCore(input.nichePreset);
   if (nicheCore) {
     parts.push(toneOpen(tone, nicheCore));
   } else {
-    parts.push(
-      toneOpen(
-        tone,
-        `Заметил, что ваше объявление (${input.category}) теряется среди конкурентов?`
-      )
-    );
-    parts.push('Товар хороший, но оформление не дотягивает.');
+    const fallback = (nicheTpl?.fallback ?? 'Заметил, что ваше объявление ({category}) теряется среди конкурентов?')
+      .replace('{category}', input.category);
+    parts.push(toneOpen(tone, fallback));
+    if (nicheTpl?.fallbackExtra) parts.push(nicheTpl.fallbackExtra);
   }
 
   if (accent === 'problems') {
@@ -190,31 +179,7 @@ function buildAvitoVariant(
     parts.push('Заголовок не цепляет — по нему вас просто не замечают в поиске.');
   }
 
-  if (input.nichePreset === 'auto') {
-    parts.push(
-      toneOffer(
-        tone,
-        'Могу показать, как поднять просмотры в 2–3 раза — бесплатный аудит.'
-      )
-    );
-  } else if (input.nichePreset === 'realty') {
-    parts.push(
-      toneOffer(
-        tone,
-        'Могу сделать бесплатный аудит и показать, как повысить отклики.'
-      )
-    );
-  } else if (input.nichePreset === 'services') {
-    parts.push(
-      toneOffer(tone, 'Могу показать, как поднять заявки — бесплатный аудит.')
-    );
-  } else if (input.nichePreset === 'goods') {
-    parts.push(toneOffer(tone, 'Могу сделать бесплатный аудит.'));
-  } else {
-    parts.push(
-      toneOffer(tone, 'Могу показать, как поднять просмотры — бесплатный аудит.')
-    );
-  }
+  parts.push(toneOffer(tone, nicheOfferText(input.nichePreset)));
 
   parts.push('Ответьте "да" — пришлю разбор.');
 
