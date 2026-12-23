@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { ClipboardCheck, Sparkles, LayoutDashboard, Zap, ClipboardList, Search } from 'lucide-react';
+import { ClipboardCheck, Sparkles, LayoutDashboard, Zap, ClipboardList, Search, BookOpen } from 'lucide-react';
 import AuditTool from './components/AuditTool';
 import GeneratorTool from './components/GeneratorTool';
 import BriefTool from './components/BriefTool';
 import ClientSearchTool from './components/ClientSearchTool';
+import KnowledgeBase from './components/KnowledgeBase';
 
-type Tab = 'audit' | 'generator' | 'brief' | 'client-search';
+type Tab = 'audit' | 'generator' | 'brief' | 'client-search' | 'knowledge';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('audit');
@@ -42,7 +43,7 @@ export default function App() {
           <nav className="flex gap-1 overflow-x-auto">
             <button
               onClick={() => setActiveTab('audit')}
-              className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium border-b-2 transition-all ${
+              className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium border-b-2 transition-all whitespace-nowrap shrink-0 ${
                 activeTab === 'audit'
                   ? 'border-indigo-600 text-indigo-600 bg-indigo-50/50'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 hover:bg-gray-50'
@@ -53,7 +54,7 @@ export default function App() {
             </button>
             <button
               onClick={() => setActiveTab('generator')}
-              className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium border-b-2 transition-all ${
+              className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium border-b-2 transition-all whitespace-nowrap shrink-0 ${
                 activeTab === 'generator'
                   ? 'border-purple-600 text-purple-600 bg-purple-50/50'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 hover:bg-gray-50'
@@ -84,6 +85,17 @@ export default function App() {
               <Search className="w-4 h-4" />
               Поиск клиентов
             </button>
+            <button
+              onClick={() => setActiveTab('knowledge')}
+              className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium border-b-2 transition-all whitespace-nowrap shrink-0 ${
+                activeTab === 'knowledge'
+                  ? 'border-amber-600 text-amber-600 bg-amber-50/50'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 hover:bg-gray-50'
+              } rounded-t-lg`}
+            >
+              <BookOpen className="w-4 h-4" />
+              База знаний
+            </button>
           </nav>
         </div>
       </div>
@@ -100,6 +112,7 @@ export default function App() {
         {activeTab === 'client-search' && (
           <ClientSearchTool onNavigateToAudit={() => setActiveTab('audit')} />
         )}
+        {activeTab === 'knowledge' && <KnowledgeBase />}
       </main>
 
       {/* Footer */}
@@ -110,7 +123,7 @@ export default function App() {
               Авитолог — инструменты для эффективного продвижения на Авито
             </p>
             <p className="text-xs text-gray-400">
-              MVP v1.0 • Аудит + Генератор + Бриф + Поиск клиентов
+              MVP v1.0 • Аудит + Генератор + Бриф + Поиск клиентов + База знаний
             </p>
           </div>
         </div>
