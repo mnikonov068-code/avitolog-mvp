@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, ChevronUp, RotateCcw, Scale, Sparkles, Download, Copy } from 'lucide-react';
+import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, ChevronUp, RotateCcw, Scale, Sparkles, Download, Copy, FileText } from 'lucide-react';
+import { jsPDF } from 'jspdf';
 import { auditListing, AuditInput, AuditSummary, buildImprovementPlan } from '../utils/auditLogic';
 import { compareWithCompetitors, CompetitorComparison } from '../utils/competitorLogic';
 
@@ -252,6 +253,116 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
     URL.revokeObjectURL(url);
   };
 
+  const handleDownloadPdf = () => {
+    if (!result) return;
+
+    const now = new Date();
+    const dateRu = now.toLocaleDateString('ru-RU');
+    const dateIso = now.toISOString().slice(0, 10);
+
+    const doc = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+    });
+
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 15;
+    const maxWidth = pageWidth - margin * 2;
+    let cursorY = margin;
+
+    const ensureSpace = (needed: number) => {
+      if (cursorY + needed > pageHeight - margin) {
+        doc.addPage();
+        cursorY = margin;
+      }
+    };
+
+    const writeLine = (
+      text: string,
+      options: { fontSize?: number; fontStyle?: 'normal' | 'bold' } = {}
+    ) => {
+      const { fontSize = 11, fontStyle = 'normal' } = options;
+      doc.setFont('helvetica', fontStyle);
+      doc.setFontSize(fontSize);
+      const lines = doc.splitTextToSize(text, maxWidth) as string[];
+      const lineHeight = fontSize * 0.45;
+      for (const line of lines) {
+        ensureSpace(lineHeight);
+        doc.text(line, margin, cursorY);
+        cursorY += lineHeight;
+      }
+    };
+
+    const addSpacer = (height = 4) => {
+      cursorY += height;
+    };
+
+    writeLine(`Аудит объявления — ${input.title || '—'}`, { fontSize: 16, fontStyle: 'bold' });
+    addSpacer(2);
+    writeLine(`Дата: ${dateRu}`, { fontSize: 10 });
+    addSpacer(4);
+
+    writeLine(
+      `Оценка: ${result.grade} — ${result.totalScore} / ${result.maxScore}`,
+      { fontSize: 13, fontStyle: 'bold' }
+    );
+    addSpacer(3);
+
+    writeLine('Сводка:', { fontSize: 12, fontStyle: 'bold' });
+    writeLine(result.summary || '', { fontSize: 10 });
+    addSpacer(4);
+
+    writeLine('Пункты чек-листа:', { fontSize: 12, fontStyle: 'bold' });
+    result.results.forEach((item, index) => {
+      const status = item.passed ? 'Пройдено' : 'Не пройдено';
+      writeLine(`${index + 1}. ${item.criterion} — ${status}`, {
+        fontSize: 10,
+        fontStyle: 'bold',
+      });
+      if (item.recommendation) {
+        writeLine(`   Рекомендация: ${item.recommendation}`, { fontSize: 9 });
+      }
+      if (item.tip) {
+        writeLine(`   Совет: ${item.tip}`, { fontSize: 9 });
+      }
+      addSpacer(2);
+    });
+
+    if (competitorResult) {
+      addSpacer(2);
+      writeLine('Сравнение с конкурентами:', { fontSize: 12, fontStyle: 'bold' });
+      writeLine(`Медиана цен: ${Math.round(competitorResult.median)} ₽`, { fontSize: 10 });
+      writeLine(
+        `Ваша цена: ${
+          competitorResult.userPrice == null ? '—' : `${competitorResult.userPrice} ₽`
+        }`,
+        { fontSize: 10 }
+      );
+      if (competitorResult.priceVerdict) {
+        writeLine(competitorResult.priceVerdict, { fontSize: 10 });
+      }
+      if (competitorResult.sharedWords?.length) {
+        writeLine(`Общие слова: ${competitorResult.sharedWords.join(', ')}`, { fontSize: 10 });
+      }
+      if (competitorResult.missingKeywords?.length) {
+        writeLine(
+          `Есть у конкурентов, нет у вас: ${competitorResult.missingKeywords.join(', ')}`,
+          { fontSize: 10 }
+        );
+      }
+      if (competitorResult.recommendations?.length) {
+        writeLine('Рекомендации:', { fontSize: 10, fontStyle: 'bold' });
+        competitorResult.recommendations.forEach((rec, i) => {
+          writeLine(`${i + 1}. ${rec}`, { fontSize: 10 });
+        });
+      }
+    }
+
+    doc.save(`audit-report-${dateIso}.pdf`);
+  };
+
   return (
     <div className="max-w-4xl mx-auto">
       <div className="mb-8">
@@ -434,7 +545,16 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
                   className="px-3 py-1.5 text-sm font-medium rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Download className="w-4 h-4" />
-                  Скачать отчёт
+                  Скачать TXT
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPdf}
+                  disabled={!result}
+                  className="px-3 py-1.5 text-sm font-medium rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <FileText className="w-4 h-4" />
+                  Скачать PDF
                 </button>
                 <div className="flex items-center gap-2">
                   <span className="text-2xl">{result.gradeEmoji}</span>
@@ -562,7 +682,6 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
             </div>
           </div>
 
-          {/* Блок «Что исправить, чтобы поднять оценку» */}
           {result && (
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
               <div className="flex items-center justify-between mb-3">
