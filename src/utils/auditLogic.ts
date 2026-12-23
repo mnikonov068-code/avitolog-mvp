@@ -26,6 +26,11 @@ export interface AuditSummary {
   summary: string;
 }
 
+export interface ImprovementPlanItem {
+  priority: number;
+  text: string;
+}
+
 const CTA_PHRASES = [
   'звоните', 'пишите', 'звоните сейчас', 'пишите сейчас',
   'свяжитесь', 'обращайтесь', 'заказывайте', 'покупайте',
@@ -86,9 +91,7 @@ export function auditListing(input: AuditInput): AuditSummary {
   // 1. Заголовок отличается от конкурентов
   const isGenericTitle = COMMON_TITLE_PATTERNS.some(p => p.test(titleLower));
   const titleLength = title.length;
-  const titleHasNumbers = /\d/.test(title);
   const titleHasSpecifics = titleLength > 15 && !isGenericTitle;
-  const titleHasSeparator = /[|—–\-]/.test(title);
   const titleIsOptimal = titleLength >= 15 && titleLength <= 60;
 
   const titlePassed = hasCompetitorAnalysis && titleHasSpecifics;
@@ -285,4 +288,47 @@ export function auditListing(input: AuditInput): AuditSummary {
   }
 
   return { results, totalScore, maxScore, grade, gradeColor, gradeEmoji, summary };
+}
+
+/* ---------- План улучшений ---------- */
+
+export function buildImprovementPlan(result: AuditSummary): string[] {
+  const items = result.results ?? [];
+
+  const getPriority = (criterion: string): number => {
+    const c = criterion.toLowerCase();
+    if (c.includes('заголов')) return 1;
+    if (c.includes('цен')) return 2;
+    if (c.includes('фото') || c.includes('изображен')) return 3;
+    if (c.includes('описан')) return 4;
+    if (c.includes('ключев') || c.includes('поисков')) return 5;
+    if (c.includes('cta') || c.includes('призыв')) return 6;
+    if (c.includes('выгод')) return 7;
+    return 8;
+  };
+
+  const failed = items
+    .filter((item) => !item.passed)
+    .map((item) => ({
+      priority: getPriority(item.criterion),
+      text: buildRecommendationText(item),
+    }))
+    .sort((a, b) => a.priority - b.priority);
+
+  return failed.slice(0, 6).map((f) => f.text);
+}
+
+function buildRecommendationText(item: {
+  criterion: string;
+  recommendation?: string;
+  tip?: string;
+}): string {
+  const base = item.recommendation?.trim();
+  const tip = item.tip?.trim();
+  const criterion = item.criterion?.trim() || 'Пункт';
+
+  if (base && tip) return `${criterion}: ${base} Совет: ${tip}`;
+  if (base) return `${criterion}: ${base}`;
+  if (tip) return `${criterion}: ${tip}`;
+  return `${criterion}: доработайте этот пункт — он влияет на оценку объявления.`;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, ChevronUp, RotateCcw, Scale, Sparkles, Download } from 'lucide-react';
-import { auditListing, AuditInput, AuditSummary } from '../utils/auditLogic';
+import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, ChevronUp, RotateCcw, Scale, Sparkles, Download, Copy } from 'lucide-react';
+import { auditListing, AuditInput, AuditSummary, buildImprovementPlan } from '../utils/auditLogic';
 import { compareWithCompetitors, CompetitorComparison } from '../utils/competitorLogic';
 
 const AUDIT_HISTORY_KEY = 'avitolog-audit-history';
@@ -264,7 +264,6 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
         </p>
       </div>
 
-      {/* Форма ввода */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
         <div className="space-y-5">
           <div>
@@ -407,7 +406,6 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
         </div>
       </div>
 
-      {/* Результаты */}
       {result && (
         <div className="space-y-6 animate-fade-in">
           <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
@@ -563,6 +561,50 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
               ))}
             </div>
           </div>
+
+          {/* Блок «Что исправить, чтобы поднять оценку» */}
+          {result && (
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-lg font-semibold">
+                  Что исправить, чтобы поднять оценку
+                </h3>
+                {result.totalScore < result.maxScore && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const plan = buildImprovementPlan(result);
+                      navigator.clipboard?.writeText(plan.join('\n')).catch(() => {});
+                    }}
+                    className="px-3 py-1.5 text-sm font-medium rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors flex items-center gap-1.5"
+                  >
+                    <Copy className="w-4 h-4" />
+                    Скопировать план
+                  </button>
+                )}
+              </div>
+
+              {result.totalScore === result.maxScore ? (
+                <div className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg p-3">
+                  Отличное объявление! Все пункты чек-листа пройдены.
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {buildImprovementPlan(result).map((text, index) => (
+                    <li
+                      key={index}
+                      className="flex items-start gap-2 text-sm text-gray-800"
+                    >
+                      <AlertCircle className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
+                      <span>
+                        <span className="font-medium">{index + 1}.</span> {text}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </div>
       )}
 
