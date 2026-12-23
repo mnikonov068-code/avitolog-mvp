@@ -6,6 +6,7 @@ const TONE_OPTIONS: { value: Tone; label: string }[] = [
   { value: 'friendly', label: 'Дружелюбный' },
   { value: 'expert', label: 'Экспертный' },
   { value: 'urgent', label: 'Срочный' },
+  { value: 'hypnotic', label: 'Гипнотическое письмо' },
 ];
 
 export default function GeneratorTool() {

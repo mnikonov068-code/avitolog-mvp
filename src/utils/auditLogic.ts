@@ -80,6 +80,57 @@ const KEYWORD_INDICATORS = [
   'большой', 'маленький', 'лёгкий', 'мощный',
 ];
 
+/* ---------- Копирайтинг (отдельный блок, не входит в results) ---------- */
+
+const STORY_MARKERS = [
+  'однажды', 'история', 'пришёл', 'пришел', 'продавец', 'клиент', 'кейс', 'было дело', 'пришла',
+];
+const FEAR_MARKERS = [
+  'потеря', 'теря', 'если не', 'не исправ', 'лишитесь', 'не сделаете', 'упустите', 'без этого',
+];
+
+export interface CopywritingCheck {
+  rule: string;
+  passed: boolean;
+  detail: string;
+}
+
+/** Отдельный блок «Копирайтинг» — проверяет описание на правила копирайтинга. Не входит в results. */
+export function auditCopywriting(description: string): CopywritingCheck[] {
+  const lower = description.trim().toLowerCase();
+  const endsWithQuestion = description.trim().endsWith('?');
+
+  const checks: CopywritingCheck[] = [];
+
+  checks.push({
+    rule: 'Конец — вопрос',
+    passed: endsWithQuestion,
+    detail: endsWithQuestion
+      ? 'Текст заканчивается вопросом — читатель вовлекается в диалог.'
+      : 'Закончите текст вопросом («Ответьте "да" — пришлю разбор?»), чтобы подтолкнуть к ответу.',
+  });
+
+  const hasStory = STORY_MARKERS.some((m) => lower.includes(m));
+  checks.push({
+    rule: 'История вместо прямой речи',
+    passed: hasStory,
+    detail: hasStory
+      ? 'В тексте есть история — она вовлекает и снижает сопротивление.'
+      : 'Расскажите историю («Однажды ко мне пришёл продавец с таким же объявлением…») вместо прямой просьбы.',
+  });
+
+  const hasFear = FEAR_MARKERS.some((m) => lower.includes(m));
+  checks.push({
+    rule: 'Страх потери',
+    passed: hasFear,
+    detail: hasFear
+      ? 'Есть страх потери — мотивирует сильнее, чем обещание выгоды.'
+      : 'Добавьте страх потери: «Если не исправить — потеряете просмотры».',
+  });
+
+  return checks;
+}
+
 export function auditListing(input: AuditInput): AuditSummary {
   const results: AuditResult[] = [];
   const { title, description, photoCount, price, hasPriceJustification, hasUniquePhoto, hasCompetitorAnalysis } = input;

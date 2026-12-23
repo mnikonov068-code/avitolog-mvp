@@ -1,5 +1,5 @@
 export type ItemCondition = 'new' | 'used' | 'refurbished';
-export type Tone = 'friendly' | 'expert' | 'urgent';
+export type Tone = 'friendly' | 'expert' | 'urgent' | 'hypnotic';
 
 export interface GeneratorInput {
   product: string;
@@ -387,10 +387,56 @@ function buildDescriptionUrgency(input: GeneratorInput, tone: Tone): string {
 
 function generateDescriptions(input: GeneratorInput): string[] {
   const tone: Tone = input.tone ?? 'friendly';
+
+  if (tone === 'hypnotic') {
+    const hypnotic = buildDescriptionHypnotic(input);
+    return [hypnotic].map(sanitizeDescription);
+  }
+
   const v1 = buildDescriptionBenefits(input, tone);
   const v2 = buildDescriptionPrice(input, tone);
   const v3 = buildDescriptionUrgency(input, tone);
   return [v1, v2, v3].map(sanitizeDescription);
+}
+
+/* ---------- Гипнотическое письмо: вход → история → выгоды → вопрос ---------- */
+
+function buildDescriptionHypnotic(input: GeneratorInput): string {
+  const { product, niche, utp, targetAudience } = input;
+  const p = product.trim();
+  const n = niche.trim();
+  const hasUtp = utp.trim().length > 0;
+  const hasAudience = targetAudience.trim().length > 0;
+  const audienceFor = hasAudience ? audienceGenitive(targetAudience) : null;
+
+  const parts: string[] = [];
+
+  // Вход в диалог
+  parts.push(`Здравствуйте! Я авитолог, заметил ваше объявление по «${n}».`);
+  parts.push('');
+
+  // История
+  parts.push(
+    hasUtp
+      ? `Однажды ко мне пришёл продавец с таким же объявлением — ${utp.trim().toLowerCase()}. Он думал, что дело в цене, но мы просто переписали текст: те же просмотры, что были у вас, превратились в заявки.`
+      : `Однажды ко мне пришёл продавец с таким же объявлением. Он думал, что дело в цене, но мы просто переписали текст — и те же просмотры превратились в заявки.`
+  );
+  parts.push('');
+
+  // Выгоды
+  parts.push(`💡 Что вы получите:`);
+  parts.push(`• ${p} — категория «${n}»`);
+  if (hasUtp) parts.push(`• ${utp}`);
+  parts.push(`• Объявление, которое цепляет с первых секунд`);
+  if (audienceFor) parts.push(`• Идеально подходит для: ${audienceFor}`);
+  parts.push('');
+  parts.push(`📈 Почему это работает: вам не нужно ничего менять в товаре — только текст. А текст решает, увидят ли вас вообще.`);
+  parts.push('');
+
+  // Вопрос в конце
+  parts.push(`Ответьте "да" — пришлю разбор?`);
+
+  return parts.join('\n');
 }
 
 function generatePriceArgument(input: GeneratorInput): string {

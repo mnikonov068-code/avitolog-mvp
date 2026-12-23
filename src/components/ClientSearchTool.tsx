@@ -79,7 +79,7 @@ function loadDraft(): ClientSearchInput {
   }
 }
 
-export default function ClientSearchTool() {
+export default function ClientSearchTool({ onNavigateToAudit }: { onNavigateToAudit?: () => void }) {
   const [input, setInput] = useState<ClientSearchInput>(() => loadDraft());
   const [selectedVariantIndex, setSelectedVariantIndex] = useState(0);
 

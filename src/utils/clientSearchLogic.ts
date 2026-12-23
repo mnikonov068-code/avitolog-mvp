@@ -1,5 +1,7 @@
 // src/utils/clientSearchLogic.ts
 
+import { getCopywritingRules } from './knowledgeRules';
+
 export type ClientCategory = 'товар' | 'услуга';
 
 export type ClientProblem =
@@ -83,6 +85,38 @@ const NICHE_LABELS: Record<NichePreset, string> = {
   other: 'Другое',
 };
 
+/* ---------- Копирайтинг: правила из базы ---------- */
+
+const copyRules = getCopywritingRules();
+const copyRuleEx = (id: string): string =>
+  copyRules.find((r) => r.id === id)?.example ?? '';
+
+const CW_ENTRY =
+  copyRuleEx('enter-dialog') || 'Здравствуйте! Я авитолог, заметил ваше объявление…';
+const CW_STORY =
+  (copyRuleEx('story-not-direct') || '').replace('заголовком', 'объявлением') ||
+  'Однажды ко мне пришёл продавец с таким же объявлением — после правки просмотры выросли в 3 раза.';
+const CW_QUESTION =
+  copyRuleEx('end-with-question') || 'Ответьте "да" — пришлю разбор?';
+const CW_FEAR =
+  'Если не исправить — потеряете просмотры.';
+const CW_RELIEF =
+  copyRuleEx('cognitive-relief') || 'Это займёт 5 минут. Вам не нужно ничего делать — просто ответьте.';
+
+/** Обрезает тело по лимиту, но сохраняет финальный вопрос в конце. */
+function fitWithEndQuestion(body: string, maxLength: number, question: string): string {
+  const q = question.trim();
+  if (q && !body.trim().endsWith(q)) {
+    const sep = body.endsWith(' ') ? '' : ' ';
+    const combined = `${body}${sep}${q}`;
+    if (combined.length <= maxLength) return combined;
+    const room = Math.max(0, maxLength - q.length - 2);
+    return `${body.slice(0, room).trimEnd()}…${sep}${q}`;
+  }
+  if (body.length <= maxLength) return body;
+  return `${body.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
 function pickProblems(problems: ClientProblem[], limit = 3): string[] {
   return problems.slice(0, limit).map((p) => PROBLEM_LABELS[p]);
 }
@@ -161,6 +195,8 @@ function buildAvitoVariant(
 
   const parts: string[] = [];
 
+  parts.push(CW_ENTRY);
+
   const nicheCore = nicheAvitoCore(input.nichePreset);
   if (nicheCore) {
     parts.push(toneOpen(tone, nicheCore));
@@ -216,7 +252,9 @@ function buildAvitoVariant(
     );
   }
 
-  parts.push('Ответьте "да" — пришлю разбор.');
+  parts.push(CW_STORY);
+  parts.push(CW_FEAR);
+  parts.push(CW_RELIEF);
 
   return parts.join(' ');
 }
@@ -231,9 +269,9 @@ function buildAvitoVariants(input: ClientSearchInput): { variants: string[]; war
   ];
 
   const variants: string[] = accents.map((accent) => {
-    let text = buildAvitoVariant(input, input.tone, accent);
-    if (text.length > 500) {
-      text = truncate(text, 500).text;
+    let body = buildAvitoVariant(input, input.tone, accent);
+    let text = fitWithEndQuestion(body, 500, CW_QUESTION);
+    if (text !== body && text.length >= 500) {
       if (!warnings.includes('Авито ограничивает длину сообщения 500 знаками. Текст адаптирован.')) {
         warnings.push('Авито ограничивает длину сообщения 500 знаками. Текст адаптирован.');
       }
@@ -280,9 +318,10 @@ function buildMessengerVariant(
 
   const cta = 'Если интересно — напишите, пришлю бесплатный разбор.';
 
-  const parts = [greeting, whoIAm, whyYou, offer];
+  const parts = [CW_ENTRY, greeting, whoIAm, whyYou, offer, CW_STORY, CW_FEAR, CW_RELIEF];
   if (caseLine) parts.push(caseLine);
   parts.push(cta);
+  parts.push(CW_QUESTION);
 
   return parts.join('\n\n');
 }
@@ -296,7 +335,8 @@ function buildMessengerVariants(input: ClientSearchInput): {
   const accents: Array<'problems' | 'price' | 'photo'> = ['problems', 'price', 'photo'];
 
   const variants: string[] = accents.map((accent) => {
-    let text = buildMessengerVariant(input, input.tone, accent);
+    let body = buildMessengerVariant(input, input.tone, accent);
+    let text = fitWithEndQuestion(body, 1000, CW_QUESTION);
     if (text.length > 1000) {
       text = truncate(text, 1000).text;
       if (!warnings.includes('Сообщение превышает 1000 знаков. Текст адаптирован.')) {
@@ -323,9 +363,8 @@ function buildCallVariant(
 
   lines.push('=== СКРИПТ ЗВОНКА ===');
   lines.push('');
-  lines.push(
-    `— Здравствуйте! Меня зовут ${input.myName || 'авитолог'}, я авитолог.`
-  );
+  lines.push(`— ${CW_ENTRY}`);
+  lines.push(`— Меня зовут ${input.myName || 'авитолог'}, опыт ${input.experience || 0} лет, специализация — ${input.niche || 'продвижение на Авито'}.`);
   lines.push('');
 
   let reason: string;
@@ -339,6 +378,12 @@ function buildCallVariant(
     reason = `Увидел ваше объявление (${input.category}) — заметил, что есть что улучшить.`;
   }
   lines.push(`— ${toneOpen(tone, reason)}`);
+  lines.push('');
+  lines.push(`— ${CW_STORY}`);
+  lines.push('');
+  lines.push(`— ${CW_FEAR}`);
+  lines.push('');
+  lines.push(`— ${CW_RELIEF}`);
   lines.push('');
   lines.push('ВОПРОСЫ:');
   lines.push('— Скажите, вы давно продаёте?');
@@ -367,6 +412,8 @@ function buildCallVariant(
       input.contacts || 'укажите контакты'
     }.`
   );
+  lines.push('');
+  lines.push(`— ${CW_QUESTION}`);
 
   return lines.join('\n');
 }
