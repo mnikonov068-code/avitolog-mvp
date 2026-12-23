@@ -1,6 +1,6 @@
 // src/components/ClientSearchTool.tsx
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ClientCategory,
   ClientGoal,
@@ -15,6 +15,14 @@ import {
 } from '../utils/clientSearchLogic';
 
 const STORAGE_KEY = 'avitolog_client_search_draft';
+const HISTORY_KEY = 'avitolog_client_search_history';
+
+interface SavedClientMessage {
+  id: string;
+  savedAt: string;
+  channel: string;
+  text: string;
+}
 
 const PROBLEM_OPTIONS: { value: ClientProblem; label: string }[] = [
   { value: 'bad-title', label: 'Плохой заголовок' },
@@ -79,9 +87,54 @@ function loadDraft(): ClientSearchInput {
   }
 }
 
-export default function ClientSearchTool() {
+function loadHistory(): SavedClientMessage[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is SavedClientMessage =>
+          !!item &&
+          typeof item.id === 'string' &&
+          typeof item.savedAt === 'string' &&
+          typeof item.channel === 'string' &&
+          typeof item.text === 'string'
+      )
+      .slice(0, 10);
+  } catch {
+    return [];
+  }
+}
+
+function channelLabel(channel: string) {
+  return CHANNEL_OPTIONS.find((opt) => opt.value === channel)?.label ?? channel;
+}
+
+function formatSavedAt(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString('ru-RU', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+type ClientSearchToolProps = {
+  onNavigateToAudit?: () => void;
+};
+
+export default function ClientSearchTool(_props: ClientSearchToolProps) {
   const [input, setInput] = useState<ClientSearchInput>(() => loadDraft());
   const [selectedVariantIndex, setSelectedVariantIndex] = useState(0);
+  const [history, setHistory] = useState<SavedClientMessage[]>(() => loadHistory());
+  const [openedText, setOpenedText] = useState<string | null>(null);
+  const [historySaved, setHistorySaved] = useState(false);
+  const resultRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -96,6 +149,7 @@ export default function ClientSearchTool() {
   // При изменении входных данных сбрасываем выбор на первый вариант
   useEffect(() => {
     setSelectedVariantIndex(0);
+    setOpenedText(null);
   }, [
     input.channel,
     input.tone,
@@ -114,6 +168,7 @@ export default function ClientSearchTool() {
 
   const safeIndex = Math.min(selectedVariantIndex, Math.max(result.variants.length - 1, 0));
   const selectedText = result.variants[safeIndex] ?? result.text;
+  const displayedText = openedText ?? selectedText;
 
   const update = <K extends keyof ClientSearchInput>(
     key: K,
@@ -136,14 +191,14 @@ export default function ClientSearchTool() {
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(selectedText);
+      await navigator.clipboard.writeText(displayedText);
     } catch {
       // ignore
     }
   };
 
   const handleDownload = () => {
-    const blob = new Blob([selectedText], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([displayedText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -154,7 +209,43 @@ export default function ClientSearchTool() {
     URL.revokeObjectURL(url);
   };
 
+  const persistHistory = (items: SavedClientMessage[]) => {
+    const next = items.slice(0, 10);
+    setHistory(next);
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSaveToHistory = () => {
+    const textToSave = displayedText;
+    if (!textToSave.trim()) return;
+    const entry: SavedClientMessage = {
+      id: crypto.randomUUID(),
+      savedAt: new Date().toISOString(),
+      channel: input.channel,
+      text: textToSave,
+    };
+    persistHistory([entry, ...history]);
+    setHistorySaved(true);
+    window.setTimeout(() => setHistorySaved(false), 2000);
+  };
+
+  const handleOpenHistory = (text: string) => {
+    setOpenedText(text);
+    window.requestAnimationFrame(() => {
+      resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
+
+  const handleDeleteHistory = (id: string) => {
+    persistHistory(history.filter((item) => item.id !== id));
+  };
+
   return (
+    <div className="space-y-6">
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {/* Левая колонка — форма */}
       <div className="space-y-6">
@@ -400,7 +491,10 @@ export default function ClientSearchTool() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => setSelectedVariantIndex(index)}
+                        onClick={() => {
+                          setOpenedText(null);
+                          setSelectedVariantIndex(index);
+                        }}
                         className={`px-2.5 py-1 text-xs rounded-lg border ${
                           isSelected
                             ? 'border-blue-500 text-blue-700 bg-white'
@@ -423,16 +517,23 @@ export default function ClientSearchTool() {
           )}
         </div>
 
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
-          <div className="flex items-center justify-between mb-3">
+        <div ref={resultRef} className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+          <div className="flex items-center justify-between mb-3 gap-3">
             <h3 className="text-lg font-semibold">Выбранный вариант</h3>
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap justify-end">
               <button
                 type="button"
                 onClick={handleCopy}
                 className="px-3 py-1.5 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700"
               >
                 Скопировать
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveToHistory}
+                className="px-3 py-1.5 text-sm rounded-lg border border-blue-200 text-blue-700 hover:bg-blue-50"
+              >
+                {historySaved ? 'Сохранено' : 'Сохранить в историю'}
               </button>
               <button
                 type="button"
@@ -443,14 +544,62 @@ export default function ClientSearchTool() {
               </button>
             </div>
           </div>
+          {openedText !== null && (
+            <p className="mb-2 text-xs text-blue-700">Показан текст из истории</p>
+          )}
           <div className="whitespace-pre-wrap text-sm text-gray-800 bg-gray-50 rounded-lg border border-gray-200 p-4 min-h-[160px]">
-            {selectedText || 'Нет выбранного варианта.'}
+            {displayedText || 'Нет выбранного варианта.'}
           </div>
           <div className="mt-2 text-xs text-gray-500">
-            Длина: {selectedText.length} знаков
+            Длина: {displayedText.length} знаков
           </div>
         </div>
       </div>
+    </div>
+
+    <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+      <h3 className="text-lg font-semibold mb-3">История сообщений</h3>
+      {history.length === 0 ? (
+        <p className="text-sm text-gray-500">Сохранённых сообщений пока нет.</p>
+      ) : (
+        <ul className="space-y-3">
+          {history.map((item) => {
+            const preview = item.text.replace(/\s+/g, ' ').trim();
+            const short = preview.length > 140 ? `${preview.slice(0, 140)}…` : preview;
+            return (
+              <li
+                key={item.id}
+                className="rounded-lg border border-gray-200 p-3 flex flex-col sm:flex-row sm:items-start gap-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 mb-1">
+                    <span className="font-medium text-gray-700">{channelLabel(item.channel)}</span>
+                    <span>{formatSavedAt(item.savedAt)}</span>
+                  </div>
+                  <p className="text-sm text-gray-800">{short}</p>
+                </div>
+                <div className="flex gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenHistory(item.text)}
+                    className="px-2.5 py-1 text-xs rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+                  >
+                    Открыть
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteHistory(item.id)}
+                    className="px-2.5 py-1 text-xs rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50"
+                  >
+                    Удалить
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
     </div>
   );
 }
