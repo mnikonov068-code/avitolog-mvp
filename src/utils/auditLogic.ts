@@ -1,4 +1,11 @@
-import { getAuditCriteria, type AuditCriterion } from './knowledgeRules';
+import {
+  getAuditCopywritingHints,
+  getAuditCriteria,
+  getAuditGrades,
+  getAuditMatchers,
+  getAuditThresholds,
+  type AuditCriterion,
+} from './knowledgeRules';
 
 export interface AuditInput {
   title: string;
@@ -33,63 +40,33 @@ export interface ImprovementPlanItem {
   text: string;
 }
 
-const CTA_PHRASES = [
-  'звоните', 'пишите', 'звоните сейчас', 'пишите сейчас',
-  'свяжитесь', 'обращайтесь', 'заказывайте', 'покупайте',
-  'приезжайте', 'успейте', 'не упустите', 'ждём вас',
-  'ждём', 'добавьте в избранное', 'сохраните', 'позвоните',
-  'напишите', 'оставьте заявку', 'бронируйте', 'закажите',
-  'торг', 'скидка', 'акция', 'бесплатная доставка',
-  'подарок', 'сюрприз', 'спешите', 'количество ограничено',
-  'не откладывайте', 'действуйте', 'решайтесь', 'оформляйте',
-  'переходите', 'выбирайте', 'забирайте', 'приходите',
-  'звоните прямо сейчас', 'пишите в любое время',
-];
+/* Списки фраз и пороги читаются из knowledgeBase.rules.audit — правка правил без изменения кода. */
 
-const BUYER_BENEFIT_PHRASES = [
-  'вы получите', 'вы сэкономите', 'для вас', 'ваш',
-  'вам подойдёт', 'идеально для', 'вы сможете', 'вы будете',
-  'поможет вам', 'облегчит', 'упростит', 'ускорит',
-  'надёжный', 'качественный', 'долговечный', 'экономия',
-  'выгода', 'преимущество', 'комфорт', 'удобство',
-  'безопасн', 'гаранти', 'сертифицирован',
-  'вы можете', 'ваш выбор', 'вы оцените', 'вы заметите',
-  'для вашей', 'решит вашу', 'подходит вам',
-];
+function titlePatterns(): RegExp[] {
+  return getAuditMatchers().commonTitlePatterns.map((pattern) => new RegExp(pattern, 'i'));
+}
 
-const PRICE_ARG_PHRASES = [
-  'потому что', 'так как', 'включает', 'в стоимость',
-  'в цену', 'состоит из', 'обусловлен', 'объясняется',
-  'материал', 'качество', 'бренд', 'оригинал',
-  'гарантия', 'сервис', 'доставка', 'установка',
-  'сборка', 'монтаж', 'настройка', 'обучение',
-  'новое', 'не б/у', 'запечатан', 'с завода',
-  'в комплекте', 'включено', 'дополнительно',
-];
+function hasAnyMarker(text: string, markers: string[]): boolean {
+  return markers.some((marker) => text.includes(marker.toLowerCase()));
+}
 
-const COMMON_TITLE_PATTERNS = [
-  /^продам\s/i,
-  /^купить\s/i,
-  /^новый\s/i,
-  /^срочно\s/i,
-  /^дёшево\s/i,
-  /^недорого\s/i,
-];
+function hasCognitiveRelief(description: string): boolean {
+  const matchers = getAuditMatchers();
+  const thresholds = getAuditThresholds();
+  const lower = description.toLowerCase();
+  if (hasAnyMarker(lower, matchers.reliefMarkers)) return true;
+  const sentences = description.split(/[.!?]+/).map((part) => part.trim()).filter(Boolean);
+  if (sentences.length === 0) return false;
+  const avg = sentences.reduce((sum, sentence) => sum + sentence.length, 0) / sentences.length;
+  return avg <= thresholds.reliefMaxSentenceLength;
+}
 
-const KEYWORD_INDICATORS = [
-  'б/у', 'новый', 'оригинал', 'аналог', 'премиум',
-  'профессиональный', 'универсальный', 'компактный',
-  'большой', 'маленький', 'лёгкий', 'мощный',
-];
+function appendHint(base: string, hint: string | undefined, needed: boolean): string {
+  if (!needed || !hint) return base;
+  return `${base} ${hint}`.trim();
+}
 
-/* ---------- Копирайтинг (отдельный блок, не входит в results) ---------- */
-
-const STORY_MARKERS = [
-  'однажды', 'история', 'пришёл', 'пришел', 'продавец', 'клиент', 'кейс', 'было дело', 'пришла',
-];
-const FEAR_MARKERS = [
-  'потеря', 'теря', 'если не', 'не исправ', 'лишитесь', 'не сделаете', 'упустите', 'без этого',
-];
+/* ---------- Копирайтинг: проверки встроены в существующие пункты чек-листа ---------- */
 
 export interface CopywritingCheck {
   rule: string;
@@ -99,38 +76,43 @@ export interface CopywritingCheck {
 
 /** Отдельный блок «Копирайтинг» — проверяет описание на правила копирайтинга. Не входит в results. */
 export function auditCopywriting(description: string): CopywritingCheck[] {
+  const matchers = getAuditMatchers();
   const lower = description.trim().toLowerCase();
   const endsWithQuestion = description.trim().endsWith('?');
+  const hasStory = hasAnyMarker(lower, matchers.storyMarkers);
+  const hasFear = hasAnyMarker(lower, matchers.fearMarkers);
+  const hasRelief = hasCognitiveRelief(description);
 
-  const checks: CopywritingCheck[] = [];
-
-  checks.push({
-    rule: 'Конец — вопрос',
-    passed: endsWithQuestion,
-    detail: endsWithQuestion
-      ? 'Текст заканчивается вопросом — читатель вовлекается в диалог.'
-      : 'Закончите текст вопросом («Ответьте "да" — пришлю разбор?»), чтобы подтолкнуть к ответу.',
-  });
-
-  const hasStory = STORY_MARKERS.some((m) => lower.includes(m));
-  checks.push({
-    rule: 'История вместо прямой речи',
-    passed: hasStory,
-    detail: hasStory
-      ? 'В тексте есть история — она вовлекает и снижает сопротивление.'
-      : 'Расскажите историю («Однажды ко мне пришёл продавец с таким же объявлением…») вместо прямой просьбы.',
-  });
-
-  const hasFear = FEAR_MARKERS.some((m) => lower.includes(m));
-  checks.push({
-    rule: 'Страх потери',
-    passed: hasFear,
-    detail: hasFear
-      ? 'Есть страх потери — мотивирует сильнее, чем обещание выгоды.'
-      : 'Добавьте страх потери: «Если не исправить — потеряете просмотры».',
-  });
-
-  return checks;
+  return [
+    {
+      rule: 'Конец — вопрос',
+      passed: endsWithQuestion,
+      detail: endsWithQuestion
+        ? 'Текст заканчивается вопросом — читатель вовлекается в диалог.'
+        : 'Закончите текст вопросом («Ответьте "да" — пришлю разбор?»), чтобы подтолкнуть к ответу.',
+    },
+    {
+      rule: 'История вместо прямой речи',
+      passed: hasStory,
+      detail: hasStory
+        ? 'В тексте есть история — она вовлекает и снижает сопротивление.'
+        : 'Расскажите историю («Однажды ко мне пришёл продавец с таким же объявлением…») вместо прямой просьбы.',
+    },
+    {
+      rule: 'Страх потери',
+      passed: hasFear,
+      detail: hasFear
+        ? 'Есть страх потери — мотивирует сильнее, чем обещание выгоды.'
+        : 'Добавьте страх потери: «Если не исправить — потеряете просмотры».',
+    },
+    {
+      rule: 'Снятие когнитивной нагрузки',
+      passed: hasRelief,
+      detail: hasRelief
+        ? 'Текст читается легко: короткие фразы или явное снятие нагрузки.'
+        : 'Снимите когнитивную нагрузку: короткие фразы, без сложных терминов.',
+    },
+  ];
 }
 
 export function auditListing(input: AuditInput): AuditSummary {
@@ -150,12 +132,21 @@ export function auditListing(input: AuditInput): AuditSummary {
   const titleLower = title.toLowerCase().trim();
   const descLower = description.toLowerCase().trim();
   const fullText = titleLower + ' ' + descLower;
+  const matchers = getAuditMatchers();
+  const thresholds = getAuditThresholds();
+  const copyHints = getAuditCopywritingHints();
+  const copyChecks = auditCopywriting(description);
+  const copyByRule = (name: string) => copyChecks.find((item) => item.rule === name);
+  const endsWithQuestion = Boolean(copyByRule('Конец — вопрос')?.passed);
+  const hasStory = Boolean(copyByRule('История вместо прямой речи')?.passed);
+  const hasFear = Boolean(copyByRule('Страх потери')?.passed);
+  const hasRelief = Boolean(copyByRule('Снятие когнитивной нагрузки')?.passed);
 
   // 1. Заголовок отличается от конкурентов
-  const isGenericTitle = COMMON_TITLE_PATTERNS.some(p => p.test(titleLower));
+  const isGenericTitle = titlePatterns().some(p => p.test(titleLower));
   const titleLength = title.length;
-  const titleHasSpecifics = titleLength > 15 && !isGenericTitle;
-  const titleIsOptimal = titleLength >= 15 && titleLength <= 60;
+  const titleHasSpecifics = titleLength > thresholds.titleMin && !isGenericTitle;
+  const titleIsOptimal = titleLength >= thresholds.titleMin && titleLength <= thresholds.titleMax;
 
   const titlePassed = hasCompetitorAnalysis && titleHasSpecifics;
   const titleRule = crit('title-unique');
@@ -188,8 +179,8 @@ export function auditListing(input: AuditInput): AuditSummary {
   // 3. Цена привлекательная и честная
   const priceNum = parseFloat(price.replace(/[^\d.,]/g, '').replace(',', '.'));
   const hasPrice = !isNaN(priceNum) && priceNum > 0;
-  const priceIsRound = hasPrice && priceNum % 1000 === 0;
-  const priceEndsIn99 = hasPrice && (priceNum % 100 === 99 || priceNum % 1000 === 990 || priceNum % 1000 === 999);
+  const priceIsRound = hasPrice && priceNum % thresholds.priceRoundModulo === 0;
+  const priceEndsIn99 = hasPrice && (priceNum % 100 === 99 || priceNum % thresholds.priceRoundModulo === 990 || priceNum % thresholds.priceRoundModulo === 999);
 
   const priceRule = crit('price-honest');
   results.push({
@@ -207,8 +198,8 @@ export function auditListing(input: AuditInput): AuditSummary {
   });
 
   // 4. Загружено 3–10 изображений
-  const photoCountOk = photoCount >= 3 && photoCount <= 10;
-  const photoCountIdeal = photoCount >= 5 && photoCount <= 8;
+  const photoCountOk = photoCount >= thresholds.photoMin && photoCount <= thresholds.photoMax;
+  const photoCountIdeal = photoCount >= thresholds.photoIdealMin && photoCount <= thresholds.photoIdealMax;
 
   const photoCountRule = crit('photo-count');
   results.push({
@@ -229,32 +220,36 @@ export function auditListing(input: AuditInput): AuditSummary {
 
   // 5. Описание до 3000 знаков
   const descLength = description.length;
-  const descLengthOk = descLength > 100 && descLength <= 3000;
-  const descLengthIdeal = descLength >= 500 && descLength <= 2500;
+  const descLengthOk = descLength > thresholds.descMin && descLength <= thresholds.descMax;
+  const descLengthIdeal = descLength >= thresholds.descIdealMin && descLength <= thresholds.descIdealMax;
 
   const descriptionRule = crit('description-length');
   results.push({
     criterion: descriptionRule.title,
     passed: descLengthOk,
     score: descLengthOk ? 1 : 0,
-    recommendation: descLengthOk
-      ? descLengthIdeal
-        ? `Длина описания: ${descLength} знаков — оптимально! Достаточно информации, чтобы принять решение.`
-        : `Длина описания: ${descLength} знаков — в пределах допустимого.`
-      : descLength > 3000
-        ? `Описание слишком длинное (${descLength} знаков). Лимит Авито — 3000 знаков. Сократите: уберите воду, повторы, оставьте только суть.`
-        : descLength < 50
-          ? descriptionRule.recommendation
-          : `Описание короткое (${descLength} знаков). Добавьте больше информации: характеристики, состояние, комплектацию, условия доставки, гарантии. Оптимально — 500-2000 знаков.`,
+    recommendation: appendHint(
+      descLengthOk
+        ? descLengthIdeal
+          ? `Длина описания: ${descLength} знаков — оптимально! Достаточно информации, чтобы принять решение.`
+          : `Длина описания: ${descLength} знаков — в пределах допустимого.`
+        : descLength > thresholds.descMax
+          ? `Описание слишком длинное (${descLength} знаков). Лимит Авито — ${thresholds.descMax} знаков. Сократите: уберите воду, повторы, оставьте только суть.`
+          : descLength < thresholds.descShort
+            ? descriptionRule.recommendation
+            : `Описание короткое (${descLength} знаков). Добавьте больше информации: характеристики, состояние, комплектацию, условия доставки, гарантии. Оптимально — 500-2000 знаков.`,
+      copyHints['description-length'],
+      !hasRelief,
+    ),
     tip: descriptionRule.tip,
   });
 
   // 6. В заголовке и описании есть поисковые запросы
-  const titleWords = titleLower.split(/\s+/).filter(w => w.length > 3);
-  const descWords = descLower.split(/\s+/).filter(w => w.length > 3);
-  const titleHasKeywords = titleWords.length >= 2;
-  const descHasKeywords = descWords.length >= 5;
-  const hasKeywordIndicators = KEYWORD_INDICATORS.some(k => fullText.includes(k));
+  const titleWords = titleLower.split(/\s+/).filter(w => w.length > thresholds.keywordWordMinLength);
+  const descWords = descLower.split(/\s+/).filter(w => w.length > thresholds.keywordWordMinLength);
+  const titleHasKeywords = titleWords.length >= thresholds.titleKeywordMinWords;
+  const descHasKeywords = descWords.length >= thresholds.descKeywordMinWords;
+  const hasKeywordIndicators = matchers.keywordIndicators.some(k => fullText.includes(k));
   const hasBothKeywords = titleHasKeywords && descHasKeywords;
 
   const keywordRule = crit('keywords');
@@ -273,7 +268,7 @@ export function auditListing(input: AuditInput): AuditSummary {
   });
 
   // 7. Есть призыв к действию (CTA)
-  const foundCTA = CTA_PHRASES.filter(phrase => fullText.includes(phrase));
+  const foundCTA = matchers.ctaPhrases.filter(phrase => fullText.includes(phrase));
   const hasCTA = foundCTA.length > 0;
 
   const ctaRule = crit('cta');
@@ -281,17 +276,21 @@ export function auditListing(input: AuditInput): AuditSummary {
     criterion: ctaRule.title,
     passed: hasCTA,
     score: hasCTA ? 1 : 0,
-    recommendation: hasCTA
-      ? foundCTA.length >= 2
-        ? `Отлично! Найдено ${foundCTA.length} призыва к действию. Покупатель знает, что делать дальше.`
-        : 'Призыв к действию есть. Для усиления эффекта добавьте ещё один — например, «Добавьте в избранное».'
-      : ctaRule.recommendation,
+    recommendation: appendHint(
+      hasCTA
+        ? foundCTA.length >= 2
+          ? `Отлично! Найдено ${foundCTA.length} призыва к действию. Покупатель знает, что делать дальше.`
+          : 'Призыв к действию есть. Для усиления эффекта добавьте ещё один — например, «Добавьте в избранное».'
+        : ctaRule.recommendation,
+      copyHints.cta,
+      !endsWithQuestion || !hasFear,
+    ),
     tip: ctaRule.tip,
   });
 
   // 8. Цена аргументирована
-  const foundPriceArg = PRICE_ARG_PHRASES.filter(phrase => descLower.includes(phrase));
-  const hasPriceArg = hasPriceJustification || foundPriceArg.length >= 2;
+  const foundPriceArg = matchers.priceArgPhrases.filter(phrase => descLower.includes(phrase));
+  const hasPriceArg = hasPriceJustification || foundPriceArg.length >= thresholds.priceArgMinPhrases;
 
   const priceArgRule = crit('price-argument');
   results.push({
@@ -307,19 +306,23 @@ export function auditListing(input: AuditInput): AuditSummary {
   });
 
   // 9. Говорится о выгодах покупателя
-  const foundBenefits = BUYER_BENEFIT_PHRASES.filter(phrase => descLower.includes(phrase));
-  const hasBuyerBenefits = foundBenefits.length >= 2;
+  const foundBenefits = matchers.buyerBenefitPhrases.filter(phrase => descLower.includes(phrase));
+  const hasBuyerBenefits = foundBenefits.length >= thresholds.benefitMinPhrases;
 
   const benefitRule = crit('buyer-benefits');
   results.push({
     criterion: benefitRule.title,
     passed: hasBuyerBenefits,
     score: hasBuyerBenefits ? 1 : 0,
-    recommendation: hasBuyerBenefits
-      ? foundBenefits.length >= 4
-        ? 'Отлично! Описание сфокусировано на выгодах покупателя. Это повышает конверсию.'
-        : 'Описание ориентировано на покупателя. Добавьте ещё больше выгод: что конкретно получит человек, какую проблему решит товар.'
-      : benefitRule.recommendation,
+    recommendation: appendHint(
+      hasBuyerBenefits
+        ? foundBenefits.length >= 4
+          ? 'Отлично! Описание сфокусировано на выгодах покупателя. Это повышает конверсию.'
+          : 'Описание ориентировано на покупателя. Добавьте ещё больше выгод: что конкретно получит человек, какую проблему решит товар.'
+        : benefitRule.recommendation,
+      copyHints['buyer-benefits'],
+      !hasStory,
+    ),
     tip: benefitRule.tip,
   });
 
@@ -327,37 +330,12 @@ export function auditListing(input: AuditInput): AuditSummary {
   const maxScore = results.length;
   const percentage = (totalScore / maxScore) * 100;
 
-  let grade: string;
-  let gradeColor: string;
-  let gradeEmoji: string;
-  let summary: string;
-
-  if (percentage >= 90) {
-    grade = 'A';
-    gradeColor = 'text-emerald-600';
-    gradeEmoji = '🏆';
-    summary = 'Превосходное объявление! Оно оптимизировано по всем параметрам и должно показывать отличные результаты. Продолжайте в том же духе!';
-  } else if (percentage >= 70) {
-    grade = 'B';
-    gradeColor = 'text-blue-600';
-    gradeEmoji = '👍';
-    summary = 'Хорошее объявление с потенциалом. Есть несколько пунктов, которые стоит доработать для максимальной эффективности.';
-  } else if (percentage >= 50) {
-    grade = 'C';
-    gradeColor = 'text-amber-600';
-    gradeEmoji = '⚠️';
-    summary = 'Среднее объявление. Пройдено только половина чек-листа. Есть серьёзные недоработки, которые снижают конверсию.';
-  } else if (percentage >= 30) {
-    grade = 'D';
-    gradeColor = 'text-orange-600';
-    gradeEmoji = '🔻';
-    summary = 'Слабое объявление. Большинство пунктов не пройдено. Рекомендуем серьёзно переработать текст и оформление.';
-  } else {
-    grade = 'F';
-    gradeColor = 'text-red-600';
-    gradeEmoji = '❌';
-    summary = 'Объявление требует полной переработки. Критические ошибки практически не дают шансов на просмотры и отклики.';
-  }
+  const grades = getAuditGrades();
+  const matchedGrade = grades.find((item) => percentage >= item.minPercent) ?? grades[grades.length - 1];
+  const grade = matchedGrade?.grade ?? 'F';
+  const gradeColor = matchedGrade?.gradeColor ?? 'text-red-600';
+  const gradeEmoji = matchedGrade?.gradeEmoji ?? '❌';
+  const summary = matchedGrade?.summary ?? 'Объявление требует полной переработки.';
 
   return { results, totalScore, maxScore, grade, gradeColor, gradeEmoji, summary };
 }

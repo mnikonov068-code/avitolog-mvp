@@ -1,4 +1,13 @@
-import { getBannedPhrases, getTemplates, getToneRules } from './knowledgeRules';
+import {
+  fillRuleTemplate,
+  getBannedPhrases,
+  getHypnoticTemplates,
+  getKeywordExtras,
+  getPriceEstimate,
+  getTemplates,
+  getTitleTemplates,
+  getToneRules,
+} from './knowledgeRules';
 
 export type ItemCondition = 'new' | 'used' | 'refurbished';
 export type Tone = 'friendly' | 'expert' | 'urgent' | 'hypnotic';
@@ -41,7 +50,11 @@ function sanitizeTitle(title: string, product: string): string {
 }
 
 function sanitizeDescription(text: string): string {
-  return text.replace(/Количество ограничено\.?/gi, '').replace(/\s{2,}/g, ' ').trim();
+  return text
+    .replace(/Количество ограничено\.?/gi, '')
+    .replace(/[^\S\n]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 function generateTitles(input: GeneratorInput): string[] {
@@ -50,20 +63,31 @@ function generateTitles(input: GeneratorInput): string[] {
   const n = niche.trim();
   const variants: string[] = [];
 
-  variants.push(`${p} | ${n} — быстрая доставка по РФ`);
-  if (utp.trim()) {
-    variants.push(`${p} — ${utp.trim()}`);
+  const templates = getTitleTemplates();
+  const vars = { product: p, niche: n, utp: utp.trim() };
+  if (templates.length > 0) {
+    templates.forEach((template, index) => {
+      if (index === 1 && !utp.trim()) return;
+      if (index === 2 && utp.trim()) return;
+      variants.push(fillRuleTemplate(template, vars));
+    });
   } else {
-    variants.push(`${p} | ${n} | Гарантия качества`);
+    variants.push(`${p} | ${n} — быстрая доставка по РФ`);
+    if (utp.trim()) {
+      variants.push(`${p} — ${utp.trim()}`);
+    } else {
+      variants.push(`${p} | ${n} | Гарантия качества`);
+    }
+    variants.push(`${p} для всех — выгодно и надёжно`);
+    variants.push(`${n}: ${p} — лучшее предложение`);
+    variants.push(`${p} | ${n} | Честная цена`);
   }
-  variants.push(`${p} для всех — выгодно и надёжно`);
-  variants.push(`${n}: ${p} — лучшее предложение`);
-  variants.push(`${p} | ${n} | Честная цена`);
 
   return variants.map((v) => sanitizeTitle(v, p)).filter((v, i, arr) => arr.indexOf(v) === i);
 }
 
-/* ---------- Падежи для ЦА ---------- */
+/* ---------- Падежи для ЦА ----------
+   Склонение остаётся в коде: это морфология, а не правило базы знаний. */
 
 const AUDIENCE_NOUNS: Record<string, string> = {
   люди: 'людей',
@@ -380,8 +404,11 @@ function generateDescriptions(input: GeneratorInput): string[] {
   const tone: Tone = input.tone ?? 'friendly';
 
   if (tone === 'hypnotic') {
-    const hypnotic = buildDescriptionHypnotic(input);
-    return [hypnotic].map(sanitizeDescription);
+    return [
+      buildDescriptionHypnotic(input, 'benefits'),
+      buildDescriptionHypnotic(input, 'price'),
+      buildDescriptionHypnotic(input, 'story'),
+    ].map(sanitizeDescription);
   }
 
   const v1 = buildDescriptionBenefits(input, tone);
@@ -390,42 +417,45 @@ function generateDescriptions(input: GeneratorInput): string[] {
   return [v1, v2, v3].map(sanitizeDescription);
 }
 
-/* ---------- Гипнотическое письмо: вход → история → выгоды → вопрос ---------- */
+/* ---------- Гипнотическое письмо: вход → история → выгоды → страх потери → снятие нагрузки → вопрос ---------- */
 
-function buildDescriptionHypnotic(input: GeneratorInput): string {
-  const { product, niche, utp, targetAudience } = input;
+function buildDescriptionHypnotic(
+  input: GeneratorInput,
+  accent: 'benefits' | 'price' | 'story',
+): string {
+  const { product, niche, utp, price, targetAudience, condition } = input;
   const p = product.trim();
   const n = niche.trim();
   const hasUtp = utp.trim().length > 0;
   const hasAudience = targetAudience.trim().length > 0;
+  const hasPrice = statedPrice(price) != null;
   const audienceFor = hasAudience ? audienceGenitive(targetAudience) : null;
+  const cond = conditionLabel(condition);
+  const tpl = getHypnoticTemplates();
+  const vars = { product: p, niche: n, utp: utp.trim(), price };
 
   const parts: string[] = [];
-
-  // Вход в диалог
-  parts.push(`Здравствуйте! Я авитолог, заметил ваше объявление по «${n}».`);
+  parts.push(fillRuleTemplate(tpl.entry, vars));
   parts.push('');
-
-  // История
-  parts.push(
-    hasUtp
-      ? `Однажды ко мне пришёл продавец с таким же объявлением — ${utp.trim().toLowerCase()}. Он думал, что дело в цене, но мы просто переписали текст: те же просмотры, что были у вас, превратились в заявки.`
-      : `Однажды ко мне пришёл продавец с таким же объявлением. Он думал, что дело в цене, но мы просто переписали текст — и те же просмотры превратились в заявки.`
-  );
+  parts.push(fillRuleTemplate(tpl.story, vars));
   parts.push('');
-
-  // Выгоды
-  parts.push(`💡 Что вы получите:`);
-  parts.push(`• ${p} — категория «${n}»`);
-  if (hasUtp) parts.push(`• ${utp}`);
-  parts.push(`• Объявление, которое цепляет с первых секунд`);
+  parts.push(`✅ ${tpl.benefitsHeader}`);
+  parts.push(`• ${fromTemplate('offer', { product: p, niche: n }, `${p} — категория «${n}»`)}`);
+  if (hasUtp) parts.push(`• ${fromTemplate('benefits', { utp }, utp)}`);
+  parts.push(`• Состояние: ${cond}`);
   if (audienceFor) parts.push(`• Идеально подходит для: ${audienceFor}`);
+  if (accent === 'price' && hasPrice) {
+    parts.push(`• ${fromTemplate('price', { price, reason: hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов' }, `Цена ${price} ₽`)}`);
+  }
+  if (accent === 'story' && hasUtp) {
+    parts.push(`• ${utp.trim()}`);
+  }
   parts.push('');
-  parts.push(`📈 Почему это работает: вам не нужно ничего менять в товаре — только текст. А текст решает, увидят ли вас вообще.`);
+  parts.push(fillRuleTemplate(tpl.fear, vars));
   parts.push('');
-
-  // Вопрос в конце
-  parts.push(`Ответьте "да" — пришлю разбор?`);
+  parts.push(tpl.relief);
+  parts.push('');
+  parts.push(fillRuleTemplate(tpl.question, vars));
 
   return parts.join('\n');
 }
@@ -470,12 +500,14 @@ function generatePriceArgument(input: GeneratorInput): string {
 
 function estimateMin(price: string): string {
   const num = parseFloat(price.replace(/[^\d]/g, ''));
-  return isNaN(num) ? '—' : Math.round(num * 0.75).toLocaleString('ru-RU');
+  const { minFactor } = getPriceEstimate();
+  return isNaN(num) ? '—' : Math.round(num * minFactor).toLocaleString('ru-RU');
 }
 
 function estimateMax(price: string): string {
   const num = parseFloat(price.replace(/[^\d]/g, ''));
-  return isNaN(num) ? '—' : Math.round(num * 1.35).toLocaleString('ru-RU');
+  const { maxFactor } = getPriceEstimate();
+  return isNaN(num) ? '—' : Math.round(num * maxFactor).toLocaleString('ru-RU');
 }
 
 function generateKeywords(product: string, niche: string): string[] {
@@ -492,8 +524,7 @@ function generateKeywords(product: string, niche: string): string[] {
     if (clean.length > 2) words.add(clean);
   });
 
-  const common = ['купить', 'продажа', 'доставка', 'новый', 'качественный', 'выгодно', 'оригинал', 'гарантия', 'бесплатно', 'акция'];
-  common.forEach(k => words.add(k));
+  getKeywordExtras().forEach(k => words.add(k));
 
   return Array.from(words).slice(0, 15);
 }

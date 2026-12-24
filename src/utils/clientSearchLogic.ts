@@ -1,10 +1,11 @@
 // src/utils/clientSearchLogic.ts
 
 import {
+  getClientCopyTemplates,
+  getClientMessageLimits,
+  getCopywritingRuleExample,
   getNicheTemplates,
   getToneRules,
-  getCopywritingRules,
-  getCopywritingRuleExample,
   type ClientToneAction,
 } from './knowledgeRules';
 
@@ -91,22 +92,19 @@ const NICHE_LABELS: Record<NichePreset, string> = {
   other: 'Другое',
 };
 
-/* ---------- Копирайтинг: правила из базы ---------- */
+/* ---------- Копирайтинг: тексты из knowledgeBase, структура сообщений остаётся в коде ---------- */
 
-const copyRules = getCopywritingRules();
-const copyRuleEx = (id: string): string =>
-  copyRules.find((r) => r.id === id)?.example ?? '';
-
-const CW_ENTRY =
-  copyRuleEx('enter-dialog') || 'Здравствуйте! Я авитолог, заметил ваше объявление…';
-const CW_STORY =
-  (copyRuleEx('story-not-direct') || '').replace('заголовком', 'объявлением') ||
-  'Однажды ко мне пришёл продавец с таким же объявлением — после правки просмотры выросли в 3 раза.';
-const CW_QUESTION =
-  copyRuleEx('end-with-question') || 'Ответьте "да" — пришлю разбор?';
-const CW_FEAR = 'Если не исправить — потеряете просмотры.';
-const CW_RELIEF =
-  copyRuleEx('cognitive-relief') || 'Это займёт 5 минут. Вам не нужно ничего делать — просто ответьте.';
+function copyBits() {
+  const templates = getClientCopyTemplates();
+  return {
+    entry: templates.entry || getCopywritingRuleExample('enter-dialog'),
+    story: templates.story || getCopywritingRuleExample('story-not-direct'),
+    benefits: templates.benefits || getCopywritingRuleExample('write-about-him'),
+    fear: templates.fear || getCopywritingRuleExample('fear-of-loss'),
+    relief: templates.relief || getCopywritingRuleExample('cognitive-relief'),
+    question: templates.question || getCopywritingRuleExample('end-with-question'),
+  };
+}
 
 /** Обрезает тело по лимиту, но сохраняет финальный вопрос в конце. */
 function fitWithEndQuestion(body: string, maxLength: number, question: string): string {
@@ -186,10 +184,11 @@ function buildAvitoVariant(
 ): string {
   const problems = pickProblems(input.problems, 3);
   const problemsText = formatProblems(problems);
-
+  const cw = copyBits();
   const parts: string[] = [];
 
-  parts.push(CW_ENTRY);
+  // вход → история → выгоды → страх потери → снятие нагрузки; вопрос добавляется отдельно в конце
+  parts.push(cw.entry);
 
   const nicheTpl = getNicheTemplates()[input.nichePreset] ?? getNicheTemplates().other;
   const nicheCore = nicheTpl?.core ?? nicheAvitoCore(input.nichePreset);
@@ -202,27 +201,29 @@ function buildAvitoVariant(
     if (nicheTpl?.fallbackExtra) parts.push(nicheTpl.fallbackExtra);
   }
 
+  parts.push(cw.story);
+
   if (accent === 'problems') {
     if (problemsText) {
-      parts.push(`Что не так: ${problemsText}.`);
+      parts.push(`Вы получите разбор: ${problemsText}.`);
+    } else {
+      parts.push(cw.benefits);
     }
   } else if (accent === 'price') {
     parts.push(
       input.problems.includes('no-price') || input.problems.includes('no-price-argument')
-        ? 'Цена не указана или не аргументирована — это снижает доверие и отклики.'
-        : 'Цена выглядит слабо на фоне конкурентов — могу показать, как её аргументировать.'
+        ? 'Вы получите понятную цену: покупатель сразу видит, за что платит.'
+        : 'Вы получите аргументацию цены — так объявление выглядит честнее конкурентов.'
     );
   } else if (accent === 'photo') {
-    parts.push('Фото не выделяется в списке — а это первое, на что смотрят покупатели.');
+    parts.push('Вы получите фото, которое выделяется в списке — на него смотрят в первую очередь.');
   } else if (accent === 'title') {
-    parts.push('Заголовок не цепляет — по нему вас просто не замечают в поиске.');
+    parts.push('Вы получите заголовок, по которому вас находят в поиске.');
   }
 
   parts.push(toneOffer(tone, nicheOfferText(input.nichePreset)));
-
-  parts.push(CW_STORY);
-  parts.push(CW_FEAR);
-  parts.push(CW_RELIEF);
+  parts.push(cw.fear);
+  parts.push(cw.relief);
 
   return parts.join(' ');
 }
@@ -236,12 +237,14 @@ function buildAvitoVariants(input: ClientSearchInput): { variants: string[]; war
     'photo',
   ];
 
+  const limit = getClientMessageLimits().avito;
+  const question = copyBits().question;
   const variants: string[] = accents.map((accent) => {
-    let body = buildAvitoVariant(input, input.tone, accent);
-    let text = fitWithEndQuestion(body, 500, CW_QUESTION);
-    if (text !== body) {
-      if (!warnings.includes('Авито ограничивает длину сообщения 500 знаками. Текст адаптирован.')) {
-        warnings.push('Авито ограничивает длину сообщения 500 знаками. Текст адаптирован.');
+    const body = buildAvitoVariant(input, input.tone, accent);
+    const text = fitWithEndQuestion(body, limit, question);
+    if (text !== `${body} ${question}` && text !== body) {
+      if (!warnings.includes(`Авито ограничивает длину сообщения ${limit} знаками. Текст адаптирован.`)) {
+        warnings.push(`Авито ограничивает длину сообщения ${limit} знаками. Текст адаптирован.`);
       }
     }
     return text;
@@ -260,36 +263,32 @@ function buildMessengerVariant(
   const problems = pickProblems(input.problems, 3);
   const problemsText = formatProblems(problems);
 
+  const cw = copyBits();
   const greeting = input.clientName?.trim()
-    ? `Здравствуйте, ${input.clientName.trim()}!`
-    : 'Здравствуйте!';
-
-  const whoIAm = `Меня зовут ${input.myName || 'авитолог'}, я авитолог с опытом ${
-    input.experience || 0
-  } лет, специализация — ${input.niche || 'продвижение на Авито'}.`;
+    ? `${cw.entry.replace(/\.$/, '')}, ${input.clientName.trim()}.`
+    : cw.entry;
 
   let whyYou: string;
   if (accent === 'problems' && problemsText) {
-    whyYou = `Увидел ваше объявление (${input.category}) — ${problemsText}.`;
+    whyYou = `Вы получите разбор объявления (${input.category}): ${problemsText}.`;
   } else if (accent === 'price') {
-    whyYou = `Увидел ваше объявление (${input.category}) — цена не аргументирована, это снижает доверие.`;
+    whyYou = `Вы получите понятную аргументацию цены — так объявление вызывает больше доверия.`;
   } else if (accent === 'photo') {
-    whyYou = `Увидел ваше объявление (${input.category}) — фото не выделяется среди конкурентов.`;
+    whyYou = `Вы получите фото, которое выделяется среди конкурентов.`;
   } else {
-    whyYou = `Увидел ваше объявление (${input.category}) — есть что улучшить.`;
+    whyYou = cw.benefits;
   }
   whyYou = toneOpen(tone, whyYou);
 
-  const offer = toneOffer(tone, 'Могу помочь с оформлением и продвижением.');
+  const offer = toneOffer(tone, nicheOfferText(input.nichePreset) || 'Могу помочь с оформлением и продвижением.');
+  const caseLine = input.cases?.trim() ? `${safeTrim(input.cases)}.` : cw.story;
+  const whoIAm = input.myName
+    ? `Меня зовут ${input.myName}, специализация — ${input.niche || 'продвижение на Авито'}.`
+    : '';
 
-  const caseLine = input.cases?.trim() ? `${safeTrim(input.cases)}.` : '';
-
-  const cta = 'Если интересно — напишите, пришлю бесплатный разбор.';
-
-  const parts = [CW_ENTRY, greeting, whoIAm, whyYou, offer, CW_STORY, CW_FEAR, CW_RELIEF];
-  if (caseLine) parts.push(caseLine);
-  parts.push(cta);
-  parts.push(CW_QUESTION);
+  const parts = [greeting];
+  if (whoIAm) parts.push(whoIAm);
+  parts.push(caseLine, whyYou, offer, cw.fear, cw.relief, cw.question);
 
   return parts.join('\n\n');
 }
@@ -302,13 +301,14 @@ function buildMessengerVariants(input: ClientSearchInput): {
 
   const accents: Array<'problems' | 'price' | 'photo'> = ['problems', 'price', 'photo'];
 
+  const limit = getClientMessageLimits().messenger;
+  const question = copyBits().question;
   const variants: string[] = accents.map((accent) => {
-    let body = buildMessengerVariant(input, input.tone, accent);
-    let text = fitWithEndQuestion(body, 1000, CW_QUESTION);
-    if (text.length > 1000) {
-      text = truncate(text, 1000).text;
-      if (!warnings.includes('Сообщение превышает 1000 знаков. Текст адаптирован.')) {
-        warnings.push('Сообщение превышает 1000 знаков. Текст адаптирован.');
+    let text = fitWithEndQuestion(buildMessengerVariant(input, input.tone, accent), limit, question);
+    if (text.length > limit) {
+      text = truncate(text, limit).text;
+      if (!warnings.includes(`Сообщение превышает ${limit} знаков. Текст адаптирован.`)) {
+        warnings.push(`Сообщение превышает ${limit} знаков. Текст адаптирован.`);
       }
     }
     return text;
@@ -327,44 +327,45 @@ function buildCallVariant(
   const problems = pickProblems(input.problems, 3);
   const problemsText = formatProblems(problems);
 
+  const cw = copyBits();
   const lines: string[] = [];
 
   lines.push('=== СКРИПТ ЗВОНКА ===');
   lines.push('');
-  lines.push(`— ${CW_ENTRY}`);
+  lines.push(`— ${cw.entry}`);
   lines.push(`— Меня зовут ${input.myName || 'авитолог'}, опыт ${input.experience || 0} лет, специализация — ${input.niche || 'продвижение на Авито'}.`);
+  lines.push('');
+  lines.push(`— ${cw.story}`);
   lines.push('');
 
   let reason: string;
   if (accent === 'problems' && problemsText) {
-    reason = `Увидел ваше объявление (${input.category}) — заметил, что ${problemsText}.`;
+    reason = `Вы получите разбор: ${problemsText}.`;
   } else if (accent === 'price') {
-    reason = `Увидел ваше объявление (${input.category}) — цена не аргументирована, это снижает доверие.`;
+    reason = 'Вы получите понятную аргументацию цены — покупателю проще решиться.';
   } else if (accent === 'photo') {
-    reason = `Увидел ваше объявление (${input.category}) — фото не выделяется среди конкурентов.`;
+    reason = 'Вы получите фото, которое выделяется среди конкурентов.';
   } else {
-    reason = `Увидел ваше объявление (${input.category}) — заметил, что есть что улучшить.`;
+    reason = cw.benefits;
   }
   lines.push(`— ${toneOpen(tone, reason)}`);
   lines.push('');
-  lines.push(`— ${CW_STORY}`);
+  lines.push(
+    `— ${toneOffer(
+      tone,
+      nicheOfferText(input.nichePreset) || 'Могу сделать бесплатный аудит и показать, как поднять просмотры.'
+    )}`
+  );
   lines.push('');
-  lines.push(`— ${CW_FEAR}`);
+  lines.push(`— ${cw.fear}`);
   lines.push('');
-  lines.push(`— ${CW_RELIEF}`);
+  lines.push(`— ${cw.relief}`);
   lines.push('');
   lines.push('ВОПРОСЫ:');
   lines.push('— Скажите, вы давно продаёте?');
   lines.push('— Какой бюджет на продвижение?');
   lines.push('— Что для вас важнее — просмотры или звонки?');
   lines.push('— Пробовали уже продвигать объявление?');
-  lines.push('');
-  lines.push(
-    `— ${toneOffer(
-      tone,
-      'Могу сделать бесплатный аудит и показать, как поднять просмотры.'
-    )}`
-  );
   lines.push('');
   lines.push('РАБОТА С ВОЗРАЖЕНИЯМИ:');
   lines.push('— «Нет времени» → «Аудит займёт 10 минут, пришлю текстом».');
@@ -381,7 +382,7 @@ function buildCallVariant(
     }.`
   );
   lines.push('');
-  lines.push(`— ${CW_QUESTION}`);
+  lines.push(`— ${cw.question}`);
 
   return lines.join('\n');
 }

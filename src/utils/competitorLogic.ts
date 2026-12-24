@@ -1,3 +1,5 @@
+import { fillRuleTemplate, getCompetitorRules } from './knowledgeRules';
+
 export interface CompetitorOffer {
   title: string;
   price: number;
@@ -22,12 +24,17 @@ export interface CompetitorComparison {
   recommendations: string[];
 }
 
-const STOP_WORDS = new Set([
-  'для', 'это', 'как', 'что', 'или', 'при', 'без', 'над', 'под', 'про',
-  'ваш', 'ваша', 'ваше', 'ваши', 'наши', 'свой', 'свои', 'своя',
-  'продам', 'продаю', 'куплю', 'купить', 'авито', 'объявление',
-  'новый', 'новая', 'новое', 'новые', 'цена', 'руб',
-]);
+/* Стоп-слова, пороги и тексты рекомендаций — в knowledgeBase.rules.competitors.
+   Разбор строк, медиана и частота слов остаются в коде: это алгоритм, а не правило. */
+
+function stopWords(): Set<string> {
+  return new Set(getCompetitorRules().stopWords);
+}
+
+function competitorText(key: string, vars: Record<string, string | number> = {}, fallback = ''): string {
+  const template = getCompetitorRules().texts[key] ?? fallback;
+  return fillRuleTemplate(template, vars);
+}
 
 function parsePrice(raw: string): number | null {
   const match = raw.replace(/\u00a0/g, ' ').match(/(\d[\d\s]{0,14})/);
@@ -50,7 +57,7 @@ function tokens(title: string): string[] {
     .replace(/ё/g, 'е')
     .split(/[^a-zа-я0-9]+/i)
     .map((word) => word.trim())
-    .filter((word) => (word.length >= 3 || /\d/.test(word)) && word.length >= 2 && !STOP_WORDS.has(word));
+    .filter((word) => (word.length >= 3 || /\d/.test(word)) && word.length >= 2 && !stopWords().has(word));
 }
 
 function unique(words: string[]): string[] {
@@ -97,20 +104,26 @@ export function compareWithCompetitors(input: CompetitorComparisonInput): Compet
   const { offers, skipped } = parseCompetitorLines(input.raw);
   if (offers.length === 0) return null;
 
+  const competitorRules = getCompetitorRules();
   const medianPrice = median(offers.map((offer) => offer.price));
   const userPrice = parsePrice(input.userPrice);
   const priceDeltaPercent =
     userPrice == null || medianPrice === 0 ? null : ((userPrice - medianPrice) / medianPrice) * 100;
+  const deltaLimit = competitorRules.priceDeltaPercent;
 
   let priceVerdict: string;
   if (userPrice == null) {
-    priceVerdict = 'Укажите свою цену в поле аудита, чтобы сравнить её с медианой конкурентов.';
-  } else if (priceDeltaPercent != null && priceDeltaPercent > 10) {
-    priceVerdict = `Ваша цена выше медианы на ${formatPercent(priceDeltaPercent)}% — обоснуйте в описании`;
-  } else if (priceDeltaPercent != null && priceDeltaPercent < -10) {
-    priceVerdict = 'Цена ниже медианы — проверьте, не слишком ли дёшево';
+    priceVerdict = competitorText('noUserPrice', {}, 'Укажите свою цену в поле аудита, чтобы сравнить её с медианой конкурентов.');
+  } else if (priceDeltaPercent != null && priceDeltaPercent > deltaLimit) {
+    priceVerdict = competitorText('priceAbove', { delta: formatPercent(priceDeltaPercent) }, `Ваша цена выше медианы на ${formatPercent(priceDeltaPercent)}% — обоснуйте в описании`);
+  } else if (priceDeltaPercent != null && priceDeltaPercent < -deltaLimit) {
+    priceVerdict = competitorText('priceBelow', {}, 'Цена ниже медианы — проверьте, не слишком ли дёшево');
   } else {
-    priceVerdict = `Цена близка к медиане (${formatMoney(medianPrice)} ₽, отличие ${formatPercent(priceDeltaPercent ?? 0)}%).`;
+    priceVerdict = competitorText(
+      'priceNear',
+      { median: formatMoney(medianPrice), delta: formatPercent(priceDeltaPercent ?? 0) },
+      `Цена близка к медиане (${formatMoney(medianPrice)} ₽, отличие ${formatPercent(priceDeltaPercent ?? 0)}%).`,
+    );
   }
 
   const userTokens = unique(tokens(input.userTitle));
@@ -123,63 +136,50 @@ export function compareWithCompetitors(input: CompetitorComparisonInput): Compet
     }
   }
 
-  const threshold = 1;
+  const threshold = competitorRules.keywordMinCount;
+  const maxKeywords = competitorRules.maxKeywords;
   const ranked = [...frequency.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru'));
-  const sharedWords = ranked.filter(([word]) => userSet.has(word)).map(([word]) => word).slice(0, 8);
+  const sharedWords = ranked.filter(([word]) => userSet.has(word)).map(([word]) => word).slice(0, maxKeywords);
   const missingKeywords = ranked
     .filter(([word, count]) => count >= threshold && !userSet.has(word))
     .map(([word]) => word)
-    .slice(0, 8);
+    .slice(0, maxKeywords);
 
   const avgTitleLength = offers.reduce((sum, offer) => sum + offer.title.length, 0) / offers.length;
   const recommendations: string[] = [priceVerdict];
 
   if (missingKeywords.length > 0) {
     recommendations.push(
-      `Конкуренты используют слова, которых нет в вашем заголовке: ${missingKeywords.slice(0, 5).join(', ')}. Добавьте 1–2, если они описывают ваш товар.`,
+      competitorText('missingKeywords', { words: missingKeywords.slice(0, 5).join(', ') }),
     );
   } else {
-    recommendations.push(
-      'В заголовке уже есть частые слова конкурентов. Оставьте их и добавьте конкретное отличие: состояние, комплектацию или срок.',
-    );
+    recommendations.push(competitorText('keywordsOk'));
   }
 
   if (sharedWords.length > 0) {
     recommendations.push(
-      `Общие слова с конкурентами: ${sharedWords.slice(0, 5).join(', ')}. На них нельзя отличиться — усильте хвост заголовка своей выгодой.`,
+      competitorText('sharedWords', { words: sharedWords.slice(0, 5).join(', ') }),
     );
   } else if (input.userTitle.trim()) {
-    recommendations.push(
-      'С заголовками конкурентов почти нет общих слов. Проверьте, что в вашем есть то, что люди вводят в поиск.',
-    );
+    recommendations.push(competitorText('noSharedWords'));
   } else {
-    recommendations.push('Заполните заголовок своего объявления, чтобы увидеть пропущенные слова конкурентов.');
+    recommendations.push(competitorText('emptyTitle'));
   }
 
-  if (input.userTitle.trim() && input.userTitle.trim().length + 12 < avgTitleLength) {
-    recommendations.push(
-      `Ваш заголовок короче типичного у конкурентов (~${Math.round(avgTitleLength)} знаков). Добавьте модель или характеристику, но держите его в пределах 60 знаков.`,
-    );
-  } else if (priceDeltaPercent != null && priceDeltaPercent > 10) {
-    recommendations.push(
-      'Разложите более высокую цену в описании: что входит, гарантия, состояние и чем товар не равен соседним карточкам.',
-    );
-  } else if (priceDeltaPercent != null && priceDeltaPercent < -10) {
-    recommendations.push(
-      'Если низкая цена честная, напишите почему: без посредника, витринный образец или срочность. Иначе она выглядит подозрительно.',
-    );
-  } else if (offers.length < 3) {
-    recommendations.push('Для устойчивой медианы добавьте ещё 2–3 конкурента из того же города и в том же состоянии.');
+  if (input.userTitle.trim() && input.userTitle.trim().length + competitorRules.titleShorterBy < avgTitleLength) {
+    recommendations.push(competitorText('titleShort', { avg: Math.round(avgTitleLength) }));
+  } else if (priceDeltaPercent != null && priceDeltaPercent > deltaLimit) {
+    recommendations.push(competitorText('justifyHigh'));
+  } else if (priceDeltaPercent != null && priceDeltaPercent < -deltaLimit) {
+    recommendations.push(competitorText('justifyLow'));
+  } else if (offers.length < competitorRules.minOffersForMedian) {
+    recommendations.push(competitorText('needMoreOffers'));
   } else {
-    recommendations.push(
-      'Цена не выделяет карточку сама по себе: после общих ключей поставьте в заголовок одну свою выгоду, которой нет у большинства.',
-    );
+    recommendations.push(competitorText('defaultTip'));
   }
 
-  if (skipped > 0 && recommendations.length < 5) {
-    recommendations.push(
-      `Не разобраны строки: ${skipped}. Пишите каждую как «Заголовок — Цена», цену — числом.`,
-    );
+  if (skipped > 0 && recommendations.length < competitorRules.maxRecommendations) {
+    recommendations.push(competitorText('skippedLines', { skipped }));
   }
 
   return {
@@ -191,6 +191,6 @@ export function compareWithCompetitors(input: CompetitorComparisonInput): Compet
     priceVerdict,
     sharedWords,
     missingKeywords,
-    recommendations: recommendations.slice(0, 5),
+    recommendations: recommendations.slice(0, competitorRules.maxRecommendations),
   };
 }

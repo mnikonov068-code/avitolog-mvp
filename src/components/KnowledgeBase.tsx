@@ -28,6 +28,7 @@ const SECTION_FILTERS: { id: string; label: string }[] = [
   { id: 'lesson-4', label: 'Урок 4' },
   { id: 'lesson-6', label: 'Урок 6' },
   { id: 'ad-structure', label: 'Структура объявления' },
+  { id: 'copywriting', label: 'Копирайтинг' },
 ];
 
 const MODULE_BUTTONS: { id: string; label: string }[] = [

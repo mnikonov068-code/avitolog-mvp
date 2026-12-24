@@ -1,5 +1,7 @@
 // src/utils/parserLogic.ts
 
+import { fillRuleTemplate, getParserRules } from './knowledgeRules';
+
 export interface CompetitorItem {
   title: string;
   price: number | null;
@@ -63,11 +65,20 @@ function median(values: number[]): number {
  */
 function extractWords(text: string): string[] {
   if (!text) return [];
+  const minLen = getParserRules().minWordLength;
   return text
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
     .split(/\s+/)
-    .filter((w) => w.length > 3);
+    .filter((w) => w.length > minLen);
+}
+
+function parserText(key: string, vars: Record<string, string | number> = {}, fallback = ''): string {
+  return fillRuleTemplate(getParserRules().texts[key] ?? fallback, vars);
+}
+
+function parserError(key: string, vars: Record<string, string | number> = {}, fallback = ''): string {
+  return fillRuleTemplate(getParserRules().errors[key] ?? fallback, vars);
 }
 
 /**
@@ -91,7 +102,7 @@ export function parseCompetitors(
   userTitle = ''
 ): ParseResult {
   if (!json || !json.trim()) {
-    return { error: 'Вставьте JSON с данными конкурентов.' };
+    return { error: parserError('empty', {}, 'Вставьте JSON с данными конкурентов.') };
   }
 
   let raw: unknown;
@@ -99,14 +110,16 @@ export function parseCompetitors(
     raw = JSON.parse(json);
   } catch (e) {
     return {
-      error: `Не удалось разобрать JSON: ${
-        e instanceof Error ? e.message : 'неизвестная ошибка'
-      }`,
+      error: parserError(
+        'invalidJson',
+        { message: e instanceof Error ? e.message : 'неизвестная ошибка' },
+        `Не удалось разобрать JSON: ${e instanceof Error ? e.message : 'неизвестная ошибка'}`,
+      ),
     };
   }
 
   if (!Array.isArray(raw)) {
-    return { error: 'JSON должен быть массивом объектов вида { title, price, url }.' };
+    return { error: parserError('notArray', {}, 'JSON должен быть массивом объектов вида { title, price, url }.') };
   }
 
   const items: CompetitorItem[] = [];
@@ -116,7 +129,7 @@ export function parseCompetitors(
   }
 
   if (items.length === 0) {
-    return { error: 'В JSON не найдено ни одного объявления с title или url.' };
+    return { error: parserError('noItems', {}, 'В JSON не найдено ни одного объявления с title или url.') };
   }
 
   const prices = items
@@ -127,16 +140,17 @@ export function parseCompetitors(
   const max = prices.length ? Math.max(...prices) : 0;
   const med = median(prices);
 
+  const parserRules = getParserRules();
   const titles = items.map((i) => i.title).filter(Boolean);
   const wordCounts = countWords(titles);
 
-  // Общие слова: встречаются минимум в 2 заголовках (или в 30%+ заголовков)
-  const threshold = Math.max(2, Math.ceil(titles.length * 0.3));
+  // Порог общих слов задаётся в knowledgeBase.rules.parser: минимум N заголовков или доля от выборки.
+  const threshold = Math.max(parserRules.sharedMinCount, Math.ceil(titles.length * parserRules.sharedMinRatio));
   const sharedWords = Array.from(wordCounts.entries())
     .filter(([, count]) => count >= threshold)
     .sort((a, b) => b[1] - a[1])
     .map(([word]) => word)
-    .slice(0, 15);
+    .slice(0, parserRules.maxSharedWords);
 
   // Слова, которые есть у конкурентов, но нет в заголовке пользователя
   const userWords = new Set(extractWords(userTitle));
@@ -146,47 +160,31 @@ export function parseCompetitors(
   const recommendations: string[] = [];
 
   if (prices.length > 0) {
-    recommendations.push(
-      `Медиана цен конкурентов — ${med} ₽ (диапазон ${min}–${max} ₽). Ориентируйтесь на этот коридор при выборе цены.`
-    );
+    recommendations.push(parserText('median', { median: med, min, max }));
   } else {
-    recommendations.push(
-      'У конкурентов не указаны цены — добавьте конкретную цену в своё объявление, это повышает доверие.'
-    );
+    recommendations.push(parserText('noPrices'));
   }
 
   if (missingKeywords.length > 0) {
     recommendations.push(
-      `Добавьте в заголовок и описание ключевые слова, которые используют конкуренты: ${missingKeywords
-        .slice(0, 8)
-        .join(', ')}.`
+      parserText('missingKeywords', { words: missingKeywords.slice(0, parserRules.maxMissingInTip).join(', ') }),
     );
   } else if (userTitle) {
-    recommendations.push(
-      'Ваш заголовок уже содержит основные ключевые слова конкурентов — можно усилить конкретикой (модель, характеристики, бонусы).'
-    );
+    recommendations.push(parserText('keywordsOk'));
   } else {
-    recommendations.push(
-      'Укажите свой заголовок в поле выше — покажем, каких слов конкурентов в нём не хватает.'
-    );
+    recommendations.push(parserText('needTitle'));
   }
 
   if (sharedWords.length > 0) {
     recommendations.push(
-      `Проверьте, есть ли в вашем заголовке самые частые слова конкурентов: ${sharedWords
-        .slice(0, 5)
-        .join(', ')}.`
+      parserText('sharedWords', { words: sharedWords.slice(0, parserRules.maxSharedInTip).join(', ') }),
     );
   }
 
-  recommendations.push(
-    'Сделайте главное фото ярким и контрастным — оно должно выделяться в списке среди карточек конкурентов.'
-  );
+  recommendations.push(parserText('photoTip'));
 
   if (prices.length > 0 && userTitle) {
-    recommendations.push(
-      'Если ваша цена ниже медианы — аргументируйте это в описании (акция, распродажа, сезон), чтобы не вызывать подозрений.'
-    );
+    recommendations.push(parserText('lowPriceTip'));
   }
 
   return {
@@ -196,7 +194,7 @@ export function parseCompetitors(
     max,
     sharedWords,
     missingKeywords,
-    recommendations: recommendations.slice(0, 5),
+    recommendations: recommendations.slice(0, parserRules.maxRecommendations),
   };
 }
 

@@ -252,9 +252,9 @@ export default function ParserTool() {
           )}
 
           {!result && !error && (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 text-sm text-gray-500">
-              Вставьте JSON с данными конкурентов и нажмите «Разобрать» —
-              здесь появится сводка, ключевые слова, рекомендации и таблица.
+            <div className="bg-white rounded-xl shadow-sm border border-dashed border-gray-300 p-5 text-sm text-gray-500">
+              Пока нет данных. Вставьте JSON из расширения и нажмите «Разобрать» —
+              появятся медиана цен, частые слова конкурентов и рекомендации для вашего заголовка.
             </div>
           )}
         </div>

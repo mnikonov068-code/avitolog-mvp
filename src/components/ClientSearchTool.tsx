@@ -388,8 +388,8 @@ export default function ClientSearchTool(_props: ClientSearchToolProps) {
               </option>
             ))}
           </select>
-          <p className="mt-2 text-xs text-gray-500">
-            Влияет на нишевые формулировки в сообщении.
+          <p className="mt-2 text-xs text-gray-500" title="Шаблоны ниш хранятся в базе знаний и подставляются в первое сообщение">
+            Влияет на нишевые формулировки в сообщении. Текст строится так: вход → история → выгоды → страх потери → вопрос.
           </p>
         </div>
 
@@ -560,7 +560,7 @@ export default function ClientSearchTool(_props: ClientSearchToolProps) {
     <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
       <h3 className="text-lg font-semibold mb-3">История сообщений</h3>
       {history.length === 0 ? (
-        <p className="text-sm text-gray-500">Сохранённых сообщений пока нет.</p>
+        <p className="text-sm text-gray-500">Сохранённых сообщений пока нет. Соберите текст справа и нажмите «Сохранить в историю».</p>
       ) : (
         <ul className="space-y-3">
           {history.map((item) => {

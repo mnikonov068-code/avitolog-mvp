@@ -189,7 +189,7 @@ export default function GeneratorTool() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-gray-700 mb-1" title="Гипнотическое письмо: вход → история → выгоды → страх потери → простой текст → вопрос в конце">
               Тон объявления
             </label>
             <div className="flex flex-wrap gap-2">
@@ -208,6 +208,11 @@ export default function GeneratorTool() {
                 </button>
               ))}
             </div>
+            {input.tone === 'hypnotic' && (
+              <p className="text-xs text-purple-700 mt-2">
+                Гипнотический режим ведёт покупателя по шагам: зачем читать → история → выгоды → страх потери → вопрос в конце.
+              </p>
+            )}
           </div>
 
           <div className="flex gap-3 pt-4">
@@ -228,6 +233,12 @@ export default function GeneratorTool() {
           </div>
         </div>
       </div>
+
+      {!result && (
+        <div className="bg-white rounded-xl shadow-sm border border-dashed border-gray-300 p-6 text-sm text-gray-500">
+          Укажите товар и нишу — генератор соберёт 5 заголовков, 3 описания, аргументацию цены и SEO-слова по правилам базы знаний.
+        </div>
+      )}
 
       {result && (
         <div className="space-y-6 animate-fade-in">

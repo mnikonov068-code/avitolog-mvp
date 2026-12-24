@@ -105,7 +105,7 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
     });
     if (!comparison) {
       setCompetitorResult(null);
-      setCompetitorError('Не удалось разобрать ни одной строки. Формат: Заголовок — Цена');
+      setCompetitorError('Не удалось разобрать ни одной строки. Пишите каждую как «Заголовок — Цена», цену указывайте числом.');
       return;
     }
     setCompetitorError(null);
@@ -378,7 +378,7 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6">
         <div className="space-y-5">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-gray-700 mb-1" title="Оптимально 15–60 символов: модель, характеристика, отличие от конкурентов">
               Заголовок объявления
             </label>
             <input
@@ -392,7 +392,7 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-gray-700 mb-1" title="Проверяем длину, ключи, CTA, выгоды и копирайтинг: вопрос в конце, история, страх потери, простые фразы">
               Описание объявления
               <span className={`ml-2 ${input.description.length > 3000 ? 'text-red-500' : 'text-gray-400'}`}>
                 ({input.description.length} / 3000 знаков)
@@ -424,7 +424,7 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-gray-700 mb-1" title="Каждая строка: Заголовок — Цена. По ним считается медиана и пропущенные слова.">
               Заголовки и цены конкурентов (по одному в строке, формат: Заголовок — Цена)
             </label>
             <textarea
@@ -516,6 +516,12 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
           </div>
         </div>
       </div>
+
+      {!result && (
+        <div className="bg-white rounded-xl shadow-sm border border-dashed border-gray-300 p-6 mb-6 text-sm text-gray-500">
+          Заполните заголовок или описание и нажмите «Проверить объявление» — здесь появятся оценка A–F, чек-лист из 9 пунктов и план улучшений.
+        </div>
+      )}
 
       {result && (
         <div className="space-y-6 animate-fade-in">
