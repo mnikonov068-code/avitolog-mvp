@@ -2,6 +2,9 @@ import knowledgeBase from '../data/knowledgeBase.json';
 
 const KEY_STORAGE = 'avitolog-llm-key';
 const PROVIDER_STORAGE = 'avitolog-llm-provider';
+const MODEL_STORAGE = 'avitolog-llm-model';
+
+export const DEFAULT_LLM_MODEL = 'gemini-3.5-flash-lite';
 
 export type LlmProvider = 'gemini' | 'openrouter';
 
@@ -23,6 +26,22 @@ export function setLlmProvider(value: LlmProvider): void {
   localStorage.setItem(PROVIDER_STORAGE, value);
 }
 
+export function getLlmModel(): string {
+  return localStorage.getItem(MODEL_STORAGE)?.trim() || DEFAULT_LLM_MODEL;
+}
+
+export function setLlmModel(value: string): void {
+  localStorage.setItem(MODEL_STORAGE, value.trim() || DEFAULT_LLM_MODEL);
+}
+
+function geminiModelId(model: string): string {
+  return model.replace(/^google\//, '');
+}
+
+function openRouterModelId(model: string): string {
+  return model.startsWith('google/') ? model : `google/${model}`;
+}
+
 export function knowledgePrompt(): string {
   return JSON.stringify(knowledgeBase);
 }
@@ -42,6 +61,7 @@ export async function askModel(taskPrompt: string, userPayload: string): Promise
 
   const system = `${taskPrompt}\n\nАктуальная база знаний приложения. Опирайся только на неё и на данные пользователя. Не выдумывай факты о товаре.\n${knowledgePrompt()}`;
   const provider = getLlmProvider();
+  const model = getLlmModel();
 
   const response = provider === 'openrouter'
     ? await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -51,7 +71,7 @@ export async function askModel(taskPrompt: string, userPayload: string): Promise
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model: 'google/gemini-2.5-flash',
+          model: openRouterModelId(model),
           messages: [
             { role: 'system', content: system },
             { role: 'user', content: userPayload },
@@ -59,7 +79,7 @@ export async function askModel(taskPrompt: string, userPayload: string): Promise
           response_format: { type: 'json_object' },
         }),
       })
-    : await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
+    : await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModelId(model))}:generateContent?key=${encodeURIComponent(key)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
