@@ -13,7 +13,7 @@ import {
   TONE_LABELS,
   Tone,
 } from '../utils/clientSearchLogic';
-import { CLIENT_PROMPT, askModel, parseModelJson } from '../utils/llm';
+import { CLIENT_PROMPT, CLIENT_REPLY_PROMPT, askModel, parseModelJson } from '../utils/llm';
 
 const STORAGE_KEY = 'avitolog_client_search_draft';
 const HISTORY_KEY = 'avitolog_client_search_history';
@@ -153,6 +153,11 @@ export default function ClientSearchTool(_props: ClientSearchToolProps) {
   });
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState('');
+  const [clientReply, setClientReply] = useState('');
+  const [replyText, setReplyText] = useState('');
+  const [replyLoading, setReplyLoading] = useState(false);
+  const [replyError, setReplyError] = useState('');
+  const [replyCopied, setReplyCopied] = useState(false);
 
   const handleGenerate = async () => {
     setLoading(true);
@@ -172,6 +177,29 @@ export default function ClientSearchTool(_props: ClientSearchToolProps) {
       setApiError(error instanceof Error ? error.message : 'Не удалось сгенерировать сообщения.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleReply = async () => {
+    if (!clientReply.trim()) return;
+    setReplyLoading(true);
+    setReplyError('');
+    try {
+      const text = await askModel(
+        CLIENT_REPLY_PROMPT,
+        JSON.stringify({
+          profile: input,
+          previousMessage: displayedText,
+          clientReply: clientReply.trim(),
+        }),
+      );
+      const data = parseModelJson<{ reply?: string }>(text);
+      setReplyText(data.reply?.trim() || '');
+      if (!data.reply?.trim()) setReplyError('Нейросеть вернула пустой ответ.');
+    } catch (error) {
+      setReplyError(error instanceof Error ? error.message : 'Не удалось собрать ответ клиенту.');
+    } finally {
+      setReplyLoading(false);
     }
   };
 
@@ -221,6 +249,17 @@ export default function ClientSearchTool(_props: ClientSearchToolProps) {
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(displayedText);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCopyReply = async () => {
+    if (!replyText.trim()) return;
+    try {
+      await navigator.clipboard.writeText(replyText);
+      setReplyCopied(true);
+      window.setTimeout(() => setReplyCopied(false), 1500);
     } catch {
       // ignore
     }
@@ -592,6 +631,48 @@ export default function ClientSearchTool(_props: ClientSearchToolProps) {
           <div className="mt-2 text-xs text-gray-500">
             Длина: {displayedText.length} знаков
           </div>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+          <h3 className="text-lg font-semibold mb-2">Клиент ответил</h3>
+          <p className="mb-3 text-sm text-gray-500">
+            Вставьте ответ клиента — нейросеть напишет следующее сообщение, которым ему ответить.
+          </p>
+          <textarea
+            value={clientReply}
+            onChange={(e) => setClientReply(e.target.value)}
+            rows={4}
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            placeholder="Например: А сколько это стоит и что именно вы сделаете?"
+          />
+          <button
+            type="button"
+            onClick={handleReply}
+            disabled={replyLoading || !clientReply.trim()}
+            className="mt-3 px-4 py-2 text-sm rounded-lg bg-blue-600 text-white disabled:opacity-50 inline-flex items-center gap-2"
+          >
+            {replyLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+            {replyLoading ? 'Ждём ответ нейросети…' : 'Сгенерировать ответ'}
+          </button>
+          {replyError && <p className="mt-3 text-sm text-rose-700">{replyError}</p>}
+          {replyText && (
+            <div className="mt-4">
+              <div className="flex items-center justify-between mb-2 gap-3">
+                <span className="text-sm font-medium text-gray-700">Ответ клиенту</span>
+                <button
+                  type="button"
+                  onClick={handleCopyReply}
+                  className="px-3 py-1.5 text-sm rounded-lg border border-blue-200 text-blue-700 hover:bg-blue-50"
+                >
+                  {replyCopied ? 'Скопировано' : 'Скопировать'}
+                </button>
+              </div>
+              <div className="whitespace-pre-wrap text-sm text-gray-800 bg-gray-50 rounded-lg border border-gray-200 p-4">
+                {replyText}
+              </div>
+              <div className="mt-2 text-xs text-gray-500">Длина: {replyText.length} знаков</div>
+            </div>
+          )}
         </div>
       </div>
     </div>
