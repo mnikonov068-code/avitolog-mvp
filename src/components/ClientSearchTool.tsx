@@ -1,6 +1,7 @@
 // src/components/ClientSearchTool.tsx
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import {
   ClientCategory,
   ClientGoal,
@@ -11,9 +12,8 @@ import {
   NichePreset,
   TONE_LABELS,
   Tone,
-  generateClientMessage,
-  detectClientProblems,
 } from '../utils/clientSearchLogic';
+import { CLIENT_PROMPT, askModel, parseModelJson } from '../utils/llm';
 
 const STORAGE_KEY = 'avitolog_client_search_draft';
 const HISTORY_KEY = 'avitolog_client_search_history';
@@ -145,7 +145,35 @@ export default function ClientSearchTool(_props: ClientSearchToolProps) {
     }
   }, [input]);
 
-  const result = useMemo(() => generateClientMessage(input), [input]);
+  const [result, setResult] = useState<{ text: string; variants: string[]; labels: string[]; warnings: string[] }>({
+    text: '',
+    variants: [],
+    labels: [],
+    warnings: [],
+  });
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState('');
+
+  const handleGenerate = async () => {
+    setLoading(true);
+    setApiError('');
+    try {
+      const text = await askModel(CLIENT_PROMPT, JSON.stringify(input));
+      const data = parseModelJson<{ variants?: { label?: string; text?: string }[] }>(text);
+      const variants = (data.variants ?? []).map((item) => item.text ?? '').filter(Boolean);
+      setResult({
+        text: variants[0] ?? '',
+        variants,
+        labels: (data.variants ?? []).map((item) => item.label || 'Вариант'),
+        warnings: [],
+      });
+      setSelectedVariantIndex(0);
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : 'Не удалось сгенерировать сообщения.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // При изменении входных данных сбрасываем выбор на первый вариант
   useEffect(() => {
@@ -327,11 +355,6 @@ export default function ClientSearchTool(_props: ClientSearchToolProps) {
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="Вставьте текст объявления..."
               />
-              {input.clientAdText.trim() && (
-                <p className="mt-2 text-xs text-gray-600">
-                  По базе знаний в тексте найдено: {detectClientProblems(input.clientAdText).map((problem) => PROBLEM_OPTIONS.find((item) => item.value === problem)?.label).filter(Boolean).join(', ') || 'явных провалов чек-листа нет'}.
-                </p>
-              )}
             </div>
             <div>
               <label className="block text-sm text-gray-700 mb-1">Категория</label>
@@ -465,6 +488,16 @@ export default function ClientSearchTool(_props: ClientSearchToolProps) {
       <div className="space-y-4">
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
           <h3 className="text-lg font-semibold mb-3">Варианты сообщения</h3>
+          <button
+            type="button"
+            onClick={handleGenerate}
+            disabled={loading}
+            className="mb-3 px-4 py-2 text-sm rounded-lg bg-blue-600 text-white disabled:opacity-50 inline-flex items-center gap-2"
+          >
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+            {loading ? 'Ждём ответ нейросети…' : 'Сгенерировать 3 сообщения'}
+          </button>
+          {apiError && <p className="mb-3 text-sm text-rose-700">{apiError}</p>}
 
           {result.warnings.length > 0 && (
             <div className="mb-3 rounded-lg bg-yellow-50 border border-yellow-200 text-yellow-800 text-sm p-3 space-y-1">
@@ -476,7 +509,7 @@ export default function ClientSearchTool(_props: ClientSearchToolProps) {
 
           {result.variants.length === 0 ? (
             <div className="text-sm text-gray-500">
-              Заполните форму — здесь появятся варианты сообщений.
+              Нажмите «Сгенерировать 3 сообщения» — нейросеть разберёт объявление и напишет дерзкий, экспертный и короткий вариант.
             </div>
           ) : (
             <div className="space-y-3">
@@ -493,7 +526,7 @@ export default function ClientSearchTool(_props: ClientSearchToolProps) {
                   >
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-xs font-medium text-gray-500">
-                        Вариант {index + 1}
+                        {result.labels[index] || `Вариант ${index + 1}`}
                       </span>
                       <button
                         type="button"

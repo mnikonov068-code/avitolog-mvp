@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, ChevronUp, RotateCcw, Scale, Sparkles, Download, Copy, FileText } from 'lucide-react';
+import { CheckCircle, XCircle, AlertCircle, ClipboardCheck, ChevronDown, ChevronUp, RotateCcw, Scale, Sparkles, Download, Copy, FileText, Loader2 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
-import { auditListing, AuditInput, AuditSummary, buildImprovementPlan } from '../utils/auditLogic';
-import { compareWithCompetitors, CompetitorComparison } from '../utils/competitorLogic';
+import { AuditInput, AuditSummary, buildImprovementPlan } from '../utils/auditLogic';
+import { CompetitorComparison, parseCompetitorLines } from '../utils/competitorLogic';
+import { AUDIT_PROMPT, askModel, parseModelJson } from '../utils/llm';
 
 const AUDIT_HISTORY_KEY = 'avitolog-audit-history';
 
@@ -51,6 +52,8 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
   const [competitorError, setCompetitorError] = useState<string | null>(null);
   const [history, setHistory] = useState<SavedAudit[]>(loadAuditHistory);
   const [justSaved, setJustSaved] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState('');
 
   useEffect(() => {
     try {
@@ -67,17 +70,76 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleAudit = () => {
+  const handleAudit = async () => {
     if (!input.title.trim() && !input.description.trim()) {
       return;
     }
-    const auditResult = auditListing(input);
-    setResult(auditResult);
-    const failed = new Set<number>();
-    auditResult.results.forEach((r, i) => {
-      if (!r.passed) failed.add(i);
+    setLoading(true);
+    setApiError('');
+    try {
+      const text = await askModel(
+        AUDIT_PROMPT,
+        JSON.stringify({ listing: input, competitors: competitorsText }),
+      );
+      const data = parseModelJson<{
+        grade?: string;
+        summary?: string;
+        results?: { criterion?: string; passed?: boolean; recommendation?: string; evidence?: string; source?: string; tip?: string }[];
+        competitor?: { priceVerdict?: string; sharedWords?: string[]; missingKeywords?: string[]; recommendations?: string[] };
+      }>(text);
+      const results = (data.results ?? []).map((item) => ({
+        criterion: item.criterion || 'Пункт',
+        passed: Boolean(item.passed),
+        score: item.passed ? 1 : 0,
+        recommendation: item.recommendation || '',
+        tip: item.tip || '',
+        evidence: item.evidence,
+        source: item.source,
+      }));
+      const grade = (data.grade || 'F').toUpperCase();
+      const gradeColor = grade === 'A' ? 'text-emerald-600' : grade === 'B' ? 'text-blue-600' : grade === 'C' ? 'text-amber-600' : grade === 'D' ? 'text-orange-600' : 'text-red-600';
+      const auditResult: AuditSummary = {
+        results,
+        totalScore: results.filter((item) => item.passed).length,
+        maxScore: results.length || 1,
+        grade,
+        gradeColor,
+        gradeEmoji: grade === 'A' ? '🏆' : grade === 'B' ? '👍' : grade === 'C' ? '⚠️' : grade === 'D' ? '🔻' : '❌',
+        summary: data.summary || '',
+      };
+      setResult(auditResult);
+      const failed = new Set<number>();
+      auditResult.results.forEach((r, i) => {
+        if (!r.passed) failed.add(i);
+      });
+      setExpandedItems(failed);
+      if (data.competitor && competitorsText.trim()) {
+        applyCompetitorAnswer(data.competitor);
+      }
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : 'Не удалось выполнить аудит.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const applyCompetitorAnswer = (answer: { priceVerdict?: string; sharedWords?: string[]; missingKeywords?: string[]; recommendations?: string[] }) => {
+    const parsed = parseCompetitorLines(competitorsText);
+    const prices = parsed.offers.map((offer) => offer.price).sort((a, b) => a - b);
+    const mid = Math.floor(prices.length / 2);
+    const median = prices.length === 0 ? 0 : prices.length % 2 ? prices[mid] : (prices[mid - 1] + prices[mid]) / 2;
+    const userPrice = Number(input.price.replace(/[^\d]/g, '')) || null;
+    setCompetitorResult({
+      offers: parsed.offers,
+      skipped: parsed.skipped,
+      median,
+      userPrice,
+      priceDeltaPercent: userPrice && median ? ((userPrice - median) / median) * 100 : null,
+      priceVerdict: answer.priceVerdict || '',
+      sharedWords: answer.sharedWords ?? [],
+      missingKeywords: answer.missingKeywords ?? [],
+      recommendations: answer.recommendations ?? [],
     });
-    setExpandedItems(failed);
   };
 
   const handleReset = () => {
@@ -97,19 +159,23 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
     setCompetitorError(null);
   };
 
-  const handleCompare = () => {
-    const comparison = compareWithCompetitors({
-      userTitle: input.title,
-      userPrice: input.price,
-      raw: competitorsText,
-    });
-    if (!comparison) {
-      setCompetitorResult(null);
-      setCompetitorError('Не удалось разобрать ни одной строки. Пишите каждую как «Заголовок — Цена», цену указывайте числом.');
-      return;
-    }
+  const handleCompare = async () => {
+    setLoading(true);
     setCompetitorError(null);
-    setCompetitorResult(comparison);
+    setApiError('');
+    try {
+      const text = await askModel(
+        AUDIT_PROMPT,
+        JSON.stringify({ listing: input, competitors: competitorsText, task: 'compare' }),
+      );
+      const data = parseModelJson<{ competitor?: { priceVerdict?: string; sharedWords?: string[]; missingKeywords?: string[]; recommendations?: string[] }; summary?: string }>(text);
+      applyCompetitorAnswer(data.competitor ?? { priceVerdict: data.summary, recommendations: data.summary ? [data.summary] : [] });
+    } catch (error) {
+      setCompetitorResult(null);
+      setCompetitorError(error instanceof Error ? error.message : 'Не удалось сравнить с конкурентами.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const persistHistory = (next: SavedAudit[]) => {
@@ -492,11 +558,11 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
           <div className="flex flex-wrap gap-3 pt-4">
             <button
               onClick={handleAudit}
-              disabled={!input.title.trim() && !input.description.trim()}
+              disabled={loading || (!input.title.trim() && !input.description.trim())}
               className="px-6 py-2.5 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
-              <ClipboardCheck className="w-4 h-4" />
-              Проверить объявление
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ClipboardCheck className="w-4 h-4" />}
+              {loading ? 'Ждём ответ нейросети…' : 'Проверить объявление'}
             </button>
             <button
               onClick={handleReset}
@@ -507,7 +573,7 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
             </button>
             <button
               onClick={handleCompare}
-              disabled={!competitorsText.trim()}
+              disabled={loading || !competitorsText.trim()}
               className="px-6 py-2.5 bg-white text-indigo-700 font-medium rounded-lg border border-indigo-200 hover:bg-indigo-50 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               <Scale className="w-4 h-4" />
@@ -516,6 +582,10 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
           </div>
         </div>
       </div>
+
+      {apiError && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-4 text-sm">{apiError}</div>
+      )}
 
       {!result && (
         <div className="bg-white rounded-xl shadow-sm border border-dashed border-gray-300 p-6 mb-6 text-sm text-gray-500">

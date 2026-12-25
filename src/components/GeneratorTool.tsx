@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Sparkles, Copy, Check, Tag, FileText, DollarSign, Search, Lightbulb } from 'lucide-react';
-import { generateListing, GeneratorInput, GeneratedListing, ItemCondition, Tone } from '../utils/generatorLogic';
+import { useEffect, useState } from 'react';
+import { Sparkles, Copy, Check, Tag, FileText, DollarSign, Search, Lightbulb, Loader2 } from 'lucide-react';
+import { GeneratorInput, GeneratedListing, ItemCondition, Tone } from '../utils/generatorLogic';
+import { GENERATOR_PROMPT, askModel, parseModelJson } from '../utils/llm';
 
 const TONE_OPTIONS: { value: Tone; label: string }[] = [
   { value: 'friendly', label: 'Дружелюбный' },
@@ -24,6 +25,8 @@ export default function GeneratorTool() {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [selectedTitle, setSelectedTitle] = useState(0);
   const [selectedDesc, setSelectedDesc] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState('');
 
   useEffect(() => {
     try {
@@ -47,14 +50,28 @@ export default function GeneratorTool() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     if (!input.product.trim() || !input.niche.trim()) {
       return;
     }
-    const generated = generateListing(input);
-    setResult(generated);
-    setSelectedTitle(0);
-    setSelectedDesc(0);
+    setLoading(true);
+    setApiError('');
+    try {
+      const text = await askModel(GENERATOR_PROMPT, JSON.stringify(input));
+      const generated = parseModelJson<GeneratedListing>(text);
+      setResult({
+        titles: generated.titles ?? [],
+        descriptions: generated.descriptions ?? [],
+        priceArgument: generated.priceArgument ?? '',
+        keywords: generated.keywords ?? [],
+      });
+      setSelectedTitle(0);
+      setSelectedDesc(0);
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : 'Не удалось сгенерировать объявление.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleReset = () => {
@@ -218,11 +235,11 @@ export default function GeneratorTool() {
           <div className="flex gap-3 pt-4">
             <button
               onClick={handleGenerate}
-              disabled={!input.product.trim() || !input.niche.trim()}
+              disabled={loading || !input.product.trim() || !input.niche.trim()}
               className="px-6 py-2.5 bg-purple-600 text-white font-medium rounded-lg hover:bg-purple-700 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
-              <Sparkles className="w-4 h-4" />
-              Сгенерировать объявление
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              {loading ? 'Ждём ответ нейросети…' : 'Сгенерировать объявление'}
             </button>
             <button
               onClick={handleReset}
@@ -231,6 +248,7 @@ export default function GeneratorTool() {
               Сбросить
             </button>
           </div>
+          {apiError && <p className="text-sm text-rose-700">{apiError}</p>}
         </div>
       </div>
 

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import knowledgeBase from '../data/knowledgeBase.json';
+import ApiKeyBar from './ApiKeyBar';
 
 interface KnowledgeItem {
   id: string;
@@ -129,6 +130,7 @@ export default function KnowledgeBase({
 
   return (
     <div className="space-y-6">
+      <ApiKeyBar />
       {/* Поиск + фильтры */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
         <p className="text-sm text-gray-600 mb-4">
