@@ -6,6 +6,7 @@ export interface CompetitorItem {
   title: string;
   price: number | null;
   url: string;
+  description: string;
 }
 
 export interface ParsedCompetitors {
@@ -44,9 +45,11 @@ function normalizeItem(raw: unknown): CompetitorItem | null {
   const title = typeof obj.title === 'string' ? obj.title.trim() : '';
   const price = toNumberOrNull(obj.price);
   const url = typeof obj.url === 'string' ? obj.url.trim() : '';
+  const descriptionSource = [obj.description, obj.desc, obj.text].find((value) => typeof value === 'string' && value.trim());
+  const description = typeof descriptionSource === 'string' ? descriptionSource.trim() : '';
 
   if (!title && !url) return null;
-  return { title, price, url };
+  return { title, price, url, description };
 }
 
 function median(values: number[]): number {

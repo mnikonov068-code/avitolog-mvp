@@ -1,18 +1,29 @@
 // src/components/ParserTool.tsx
 
 import { useMemo, useState } from 'react';
-import { parseCompetitors, isError, ParsedCompetitors } from '../utils/parserLogic';
-import { BarChart3, ExternalLink, AlertCircle } from 'lucide-react';
+import { parseCompetitors, isError, ParsedCompetitors, CompetitorItem } from '../utils/parserLogic';
+import { PARSER_WORST_PROMPT, askModel, parseModelJson } from '../utils/llm';
+import { BarChart3, ExternalLink, AlertCircle, Loader2 } from 'lucide-react';
+
+interface WorstListing extends CompetitorItem {
+  reason: string;
+  weakDescription: string;
+}
 
 export default function ParserTool() {
   const [jsonText, setJsonText] = useState('');
   const [userTitle, setUserTitle] = useState('');
   const [result, setResult] = useState<ParsedCompetitors | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [worst, setWorst] = useState<WorstListing[]>([]);
+  const [worstLoading, setWorstLoading] = useState(false);
+  const [worstError, setWorstError] = useState('');
 
   const handleParse = () => {
     setError(null);
     setResult(null);
+    setWorst([]);
+    setWorstError('');
 
     const parsed = parseCompetitors(jsonText, userTitle);
 
@@ -23,11 +34,56 @@ export default function ParserTool() {
     setResult(parsed);
   };
 
+  const handlePickWorst = async () => {
+    setError(null);
+    setWorstError('');
+    setWorst([]);
+
+    const parsed = parseCompetitors(jsonText, userTitle);
+    if (isError(parsed)) {
+      setError(parsed.error);
+      return;
+    }
+    setResult(parsed);
+    setWorstLoading(true);
+    try {
+      const text = await askModel(
+        PARSER_WORST_PROMPT,
+        JSON.stringify({
+          competitors: parsed.items.map((item, index) => ({ index, ...item })),
+        }),
+      );
+      const data = parseModelJson<{ worst?: { index?: number; reason?: string; weakDescription?: string }[] }>(text);
+      const picked = (data.worst ?? [])
+        .map((entry) => {
+          const item = typeof entry.index === 'number' ? parsed.items[entry.index] : undefined;
+          if (!item) return null;
+          return {
+            ...item,
+            reason: entry.reason?.trim() || 'Слабое объявление по правилам базы знаний.',
+            weakDescription: entry.weakDescription?.trim() || item.description || item.title,
+          };
+        })
+        .filter((item): item is WorstListing => item !== null);
+      if (picked.length === 0) {
+        setWorstError('Нейросеть не отметила худшие объявления. Попробуйте ещё раз.');
+        return;
+      }
+      setWorst(picked);
+    } catch (err) {
+      setWorstError(err instanceof Error ? err.message : 'Не удалось отобрать худшие объявления.');
+    } finally {
+      setWorstLoading(false);
+    }
+  };
+
   const handleClear = () => {
     setJsonText('');
     setUserTitle('');
     setResult(null);
     setError(null);
+    setWorst([]);
+    setWorstError('');
   };
 
   const stats = useMemo(() => {
@@ -65,7 +121,7 @@ export default function ParserTool() {
               value={jsonText}
               onChange={(e) => setJsonText(e.target.value)}
               rows={10}
-              placeholder='[{"title":"iPhone 15 Pro 256GB","price":89900,"url":"https://..."}]'
+              placeholder='[{"title":"iPhone 15 Pro 256GB","price":89900,"url":"https://...","description":"Продам телефон"}]'
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
@@ -83,14 +139,24 @@ export default function ParserTool() {
             />
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={handleParse}
-              className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors flex items-center gap-1.5"
+              disabled={worstLoading}
+              className="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors flex items-center gap-1.5 disabled:opacity-50"
             >
               <BarChart3 className="w-4 h-4" />
               Разобрать
+            </button>
+            <button
+              type="button"
+              onClick={handlePickWorst}
+              disabled={worstLoading || !jsonText.trim()}
+              className="px-4 py-2 text-sm font-medium rounded-lg bg-rose-600 text-white hover:bg-rose-700 transition-colors flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {worstLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+              {worstLoading ? 'Ждём ответ нейросети…' : 'Отобрать худшие'}
             </button>
             <button
               type="button"
@@ -100,6 +166,9 @@ export default function ParserTool() {
               Очистить
             </button>
           </div>
+          <p className="text-xs text-gray-500">
+            «Отобрать худшие» отправляет JSON в бесплатную модель Gemini и показывает объявления со слабым заголовком и описанием. Нужен ключ из вкладки «База знаний».
+          </p>
 
           {error && (
             <div className="rounded-lg bg-red-50 border border-red-200 text-red-800 text-sm p-3 flex items-start gap-2">
@@ -107,10 +176,50 @@ export default function ParserTool() {
               <span>{error}</span>
             </div>
           )}
+          {worstError && (
+            <div className="rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-sm p-3 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{worstError}</span>
+            </div>
+          )}
         </div>
 
         {/* Результат */}
         <div className="space-y-4">
+          {worst.length > 0 && (
+            <div className="bg-white rounded-xl shadow-sm border border-rose-200 p-5">
+              <h3 className="text-lg font-semibold mb-3">Худшие объявления ({worst.length})</h3>
+              <div className="space-y-3">
+                {worst.map((item, index) => (
+                  <div key={`${item.url}-${index}`} className="rounded-lg border border-rose-100 bg-rose-50/60 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="font-medium text-gray-900">{item.title || 'Без заголовка'}</div>
+                      <div className="text-sm whitespace-nowrap text-gray-700">
+                        {item.price !== null ? `${item.price.toLocaleString('ru-RU')} ₽` : '—'}
+                      </div>
+                    </div>
+                    <p className="mt-2 text-sm text-gray-700 whitespace-pre-wrap">
+                      {item.description || 'В JSON нет описания — нейросеть оценила заголовок.'}
+                    </p>
+                    <p className="mt-2 text-sm text-rose-800">{item.reason}</p>
+                    <p className="mt-1 text-xs text-gray-600">{item.weakDescription}</p>
+                    {item.url && (
+                      <a
+                        href={item.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-2 text-sm text-blue-600 hover:underline inline-flex items-center gap-1"
+                      >
+                        Открыть
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {result && stats && (
             <>
               {/* Сводка */}
@@ -214,6 +323,7 @@ export default function ParserTool() {
                     <thead>
                       <tr className="text-left text-gray-500 border-b border-gray-200">
                         <th className="py-2 pr-3 font-medium">Заголовок</th>
+                        <th className="py-2 pr-3 font-medium">Описание</th>
                         <th className="py-2 pr-3 font-medium">Цена</th>
                         <th className="py-2 font-medium">Ссылка</th>
                       </tr>
@@ -222,6 +332,7 @@ export default function ParserTool() {
                       {result.items.map((item, i) => (
                         <tr key={i} className="border-b border-gray-100 last:border-0">
                           <td className="py-2 pr-3 text-gray-800">{item.title}</td>
+                          <td className="py-2 pr-3 text-gray-600">{item.description || '—'}</td>
                           <td className="py-2 pr-3 whitespace-nowrap">
                             {item.price !== null
                               ? `${item.price.toLocaleString('ru-RU')} ₽`
@@ -253,8 +364,8 @@ export default function ParserTool() {
 
           {!result && !error && (
             <div className="bg-white rounded-xl shadow-sm border border-dashed border-gray-300 p-5 text-sm text-gray-500">
-              Пока нет данных. Вставьте JSON из расширения и нажмите «Разобрать» —
-              появятся медиана цен, частые слова конкурентов и рекомендации для вашего заголовка.
+              Пока нет данных. Вставьте JSON из расширения и нажмите «Разобрать» или «Отобрать худшие» —
+              появятся медиана цен, частые слова конкурентов и слабые объявления.
             </div>
           )}
         </div>
