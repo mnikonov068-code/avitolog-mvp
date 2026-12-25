@@ -18,7 +18,7 @@ export default function ApiKeyBar() {
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 space-y-3">
       <h2 className="text-lg font-semibold text-gray-900">Ключ нейросети</h2>
-      <p className="text-sm text-gray-600">Ключ хранится только в этом браузере. Аудит, генератор, поиск клиентов и отбор худших конкурентов отправляют запросы в выбранную модель Gemini. Бесплатный ключ Gemini можно взять в Google AI Studio.</p>
+      <p className="text-sm text-gray-600">Ключ хранится только в этом браузере. Аудит, генератор, поиск клиентов, автопоиск клиентов и отбор худших конкурентов отправляют запросы в выбранную модель Gemini. Бесплатный ключ Gemini можно взять в Google AI Studio.</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => setProvider('gemini')} className={`px-3 py-1.5 text-sm rounded-lg border ${provider === 'gemini' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700'}`}>Google Gemini</button>
         <button type="button" onClick={() => setProvider('openrouter')} className={`px-3 py-1.5 text-sm rounded-lg border ${provider === 'openrouter' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700'}`}>OpenRouter</button>

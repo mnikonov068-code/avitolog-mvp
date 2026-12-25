@@ -32,6 +32,11 @@ export default function ParserTool() {
       return;
     }
     setResult(parsed);
+    try {
+      localStorage.setItem('avitolog-last-parser-json', jsonText);
+    } catch {
+      // ignore
+    }
   };
 
   const handlePickWorst = async () => {
@@ -45,6 +50,11 @@ export default function ParserTool() {
       return;
     }
     setResult(parsed);
+    try {
+      localStorage.setItem('avitolog-last-parser-json', jsonText);
+    } catch {
+      // ignore
+    }
     setWorstLoading(true);
     try {
       const text = await askModel(

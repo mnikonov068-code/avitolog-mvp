@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { ClipboardCheck, Sparkles, LayoutDashboard, Zap, ClipboardList, Search, BookOpen, BarChart3 } from 'lucide-react';
+import { ClipboardCheck, Sparkles, LayoutDashboard, Zap, ClipboardList, Search, BookOpen, BarChart3, Users } from 'lucide-react';
 import AuditTool from './components/AuditTool';
 import GeneratorTool from './components/GeneratorTool';
 import BriefTool from './components/BriefTool';
 import ClientSearchTool from './components/ClientSearchTool';
+import AutoClientSearchTool from './components/AutoClientSearchTool';
 import KnowledgeBase from './components/KnowledgeBase';
 import ParserTool from './components/ParserTool';
 
-type Tab = 'audit' | 'generator' | 'brief' | 'client-search' | 'knowledge' | 'parser';
+type Tab = 'audit' | 'generator' | 'brief' | 'client-search' | 'auto-clients' | 'knowledge' | 'parser';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('audit');
@@ -87,6 +88,17 @@ export default function App() {
               Поиск клиентов
             </button>
             <button
+              onClick={() => setActiveTab('auto-clients')}
+              className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium border-b-2 transition-all whitespace-nowrap shrink-0 ${
+                activeTab === 'auto-clients'
+                  ? 'border-sky-600 text-sky-600 bg-sky-50/50'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 hover:bg-gray-50'
+              } rounded-t-lg`}
+            >
+              <Users className="w-4 h-4" />
+              Автопоиск клиентов
+            </button>
+            <button
               onClick={() => setActiveTab('knowledge')}
               className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium border-b-2 transition-all whitespace-nowrap shrink-0 ${
                 activeTab === 'knowledge'
@@ -127,6 +139,7 @@ export default function App() {
         {activeTab === 'client-search' && (
           <ClientSearchTool onNavigateToAudit={() => setActiveTab('audit')} />
         )}
+        {activeTab === 'auto-clients' && <AutoClientSearchTool />}
         {activeTab === 'knowledge' && (
           <KnowledgeBase
             onNavigateToAudit={() => setActiveTab('audit')}
@@ -145,7 +158,7 @@ export default function App() {
               Авитолог — инструменты для эффективного продвижения на Авито
             </p>
             <p className="text-xs text-gray-400">
-              MVP v1.0 • Аудит + Генератор + Бриф + Поиск клиентов + База знаний + Парсинг
+              MVP v1.0 • Аудит + Генератор + Бриф + Поиск клиентов + Автопоиск + База знаний + Парсинг
             </p>
           </div>
         </div>
