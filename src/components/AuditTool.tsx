@@ -677,6 +677,8 @@ export default function AuditTool({ onNavigateToGenerator }: AuditToolProps) {
                           <AlertCircle className="w-4 h-4 text-gray-400 flex-shrink-0 mt-0.5" />
                           <p className="text-sm text-gray-700">{item.recommendation}</p>
                         </div>
+                        {item.evidence && <p className="text-xs text-gray-500">На чём основан вывод: {item.evidence}</p>}
+                        {item.source && <p className="text-xs text-indigo-700">База знаний: {item.source}</p>}
                         <div className="bg-white/80 rounded-md p-2.5 border border-gray-100">
                           <p className="text-xs text-gray-600">{item.tip}</p>
                         </div>

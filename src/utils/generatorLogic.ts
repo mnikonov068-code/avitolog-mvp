@@ -58,32 +58,20 @@ function sanitizeDescription(text: string): string {
 }
 
 function generateTitles(input: GeneratorInput): string[] {
-  const { product, niche, utp } = input;
-  const p = product.trim();
-  const n = niche.trim();
-  const variants: string[] = [];
-
-  const templates = getTitleTemplates();
-  const vars = { product: p, niche: n, utp: utp.trim() };
-  if (templates.length > 0) {
-    templates.forEach((template, index) => {
-      if (index === 1 && !utp.trim()) return;
-      if (index === 2 && utp.trim()) return;
-      variants.push(fillRuleTemplate(template, vars));
-    });
-  } else {
-    variants.push(`${p} | ${n} — быстрая доставка по РФ`);
-    if (utp.trim()) {
-      variants.push(`${p} — ${utp.trim()}`);
-    } else {
-      variants.push(`${p} | ${n} | Гарантия качества`);
-    }
-    variants.push(`${p} для всех — выгодно и надёжно`);
-    variants.push(`${n}: ${p} — лучшее предложение`);
-    variants.push(`${p} | ${n} | Честная цена`);
-  }
-
-  return variants.map((v) => sanitizeTitle(v, p)).filter((v, i, arr) => arr.indexOf(v) === i);
+  const p = input.product.trim();
+  const n = input.niche.trim();
+  const utp = input.utp.trim();
+  const cond = conditionLabel(input.condition);
+  const variants = [
+    `${p} | ${n}`,
+    utp ? `${p} — ${utp}` : `${p} | ${cond}`,
+    `${p} | ${n} | ${utp || cond}`,
+    utp ? `${n}: ${p} — ${utp}` : `${p} | ${n} | ${cond}`,
+    `${p} | ${cond} | ${n}`,
+  ];
+  return variants
+    .map((title) => sanitizeTitle(title, p).slice(0, 60).trim())
+    .filter((title, index, arr) => title && arr.indexOf(title) === index);
 }
 
 /* ---------- Падежи для ЦА ----------
@@ -400,9 +388,44 @@ function buildDescriptionUrgency(input: GeneratorInput, tone: Tone): string {
   return parts.join('\n');
 }
 
+function buildStructuredDescription(input: GeneratorInput, accent: 'benefits' | 'price' | 'bonus'): string {
+  const tone: Tone = input.tone ?? 'friendly';
+  const p = input.product.trim();
+  const n = input.niche.trim();
+  const utp = input.utp.trim();
+  const cond = conditionLabel(input.condition);
+  const price = input.price.trim();
+  const parts: string[] = [];
+
+  parts.push(toneQuestion(tone, p));
+  parts.push(toneCta(tone));
+  parts.push('');
+  parts.push(fromTemplate('offer', { product: p, niche: n }, `${p} — категория «${n}»`));
+  parts.push(`Состояние: ${cond}.`);
+  parts.push('');
+  parts.push('Что вы получите:');
+  parts.push(`• ${p} в категории «${n}»`);
+  if (utp) parts.push(`• ${fromTemplate('benefits', { utp }, utp)}`);
+  if (input.targetAudience.trim()) parts.push(`• Подойдёт: ${input.targetAudience.trim()}`);
+  parts.push('• Понятные условия сделки через Авито');
+  parts.push('');
+  if (statedPrice(price) != null) {
+    const reason = utp || `${cond} состояние и комплектация, которые указаны в объявлении`;
+    parts.push(fromTemplate('price', { price, reason }, `Цена ${price} ₽, потому что вы получаете: ${reason}.`));
+    if (accent === 'price') parts.push('Сверьте эту цену с медианой конкурентов: если она выше рынка, причина должна быть видна в этом абзаце.');
+  } else {
+    parts.push('Цена не указана. Поставьте конкретную сумму — без неё объявление хуже сравнивают с рынком.');
+  }
+  parts.push('');
+  parts.push(`Бонус: ${fromTemplate('bonus', {}, 'Добавьте объявление в избранное, чтобы не потерять.')}`);
+  if (accent === 'bonus' && utp) parts.push(`Дополнительно: ${utp}.`);
+  parts.push('');
+  parts.push(tone === 'hypnotic' ? getHypnoticTemplates().question : 'Напишите — пришлю детали и дополнительные фото?');
+  return parts.join('\n');
+}
+
 function generateDescriptions(input: GeneratorInput): string[] {
   const tone: Tone = input.tone ?? 'friendly';
-
   if (tone === 'hypnotic') {
     return [
       buildDescriptionHypnotic(input, 'benefits'),
@@ -410,11 +433,11 @@ function generateDescriptions(input: GeneratorInput): string[] {
       buildDescriptionHypnotic(input, 'story'),
     ].map(sanitizeDescription);
   }
-
-  const v1 = buildDescriptionBenefits(input, tone);
-  const v2 = buildDescriptionPrice(input, tone);
-  const v3 = buildDescriptionUrgency(input, tone);
-  return [v1, v2, v3].map(sanitizeDescription);
+  return [
+    buildStructuredDescription(input, 'benefits'),
+    buildStructuredDescription(input, 'price'),
+    buildStructuredDescription(input, 'bonus'),
+  ].map(sanitizeDescription);
 }
 
 /* ---------- Гипнотическое письмо: вход → история → выгоды → страх потери → снятие нагрузки → вопрос ---------- */
@@ -486,7 +509,7 @@ function generatePriceArgument(input: GeneratorInput): string {
       { price, reason: hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов' },
       `Цена ${price} ₽, потому что вы получаете: ${hasUtp ? utp.toLowerCase() : 'качественный товар без скрытых дефектов'}.`,
     ),
-    `Аналогичные предложения стоят от ${min} до ${max} ₽.`,
+    `Рыночный коридор здесь не выдумывается: сравните цену с медианой конкурентов во вкладке аудита.`,
     ``,
     `📦 В стоимость ${price} ₽ уже включено:`,
     `• Качественный товар без скрытых дефектов`,
@@ -524,7 +547,9 @@ function generateKeywords(product: string, niche: string): string[] {
     if (clean.length > 2) words.add(clean);
   });
 
-  getKeywordExtras().forEach(k => words.add(k));
+  getKeywordExtras()
+    .filter((word) => !['купить', 'продажа', 'бесплатно', 'акция'].includes(word))
+    .forEach((word) => words.add(word));
 
   return Array.from(words).slice(0, 15);
 }

@@ -1,5 +1,7 @@
 import knowledgeBase from '../data/knowledgeBase.json';
 
+export { getKnowledgeItem, knowledgeQuote } from './knowledgeBrain';
+
 export interface AuditCriterion {
   id: string;
   title: string;

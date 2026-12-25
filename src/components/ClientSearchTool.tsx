@@ -12,6 +12,7 @@ import {
   TONE_LABELS,
   Tone,
   generateClientMessage,
+  detectClientProblems,
 } from '../utils/clientSearchLogic';
 
 const STORAGE_KEY = 'avitolog_client_search_draft';
@@ -326,6 +327,11 @@ export default function ClientSearchTool(_props: ClientSearchToolProps) {
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="Вставьте текст объявления..."
               />
+              {input.clientAdText.trim() && (
+                <p className="mt-2 text-xs text-gray-600">
+                  По базе знаний в тексте найдено: {detectClientProblems(input.clientAdText).map((problem) => PROBLEM_OPTIONS.find((item) => item.value === problem)?.label).filter(Boolean).join(', ') || 'явных провалов чек-листа нет'}.
+                </p>
+              )}
             </div>
             <div>
               <label className="block text-sm text-gray-700 mb-1">Категория</label>

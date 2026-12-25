@@ -6,6 +6,16 @@ import {
   getAuditThresholds,
   type AuditCriterion,
 } from './knowledgeRules';
+import {
+  hasActionCta,
+  hasBuyerFocus,
+  hasPriceReason,
+  isGenericTitle,
+  knowledgeQuote,
+  missingStructureTitles,
+  sharedTitleTokens,
+  titleHasSpecifics,
+} from './knowledgeBrain';
 
 export interface AuditInput {
   title: string;
@@ -23,6 +33,8 @@ export interface AuditResult {
   score: number; // 0 or 1
   recommendation: string;
   tip: string;
+  evidence?: string;
+  source?: string;
 }
 
 export interface AuditSummary {
@@ -143,25 +155,26 @@ export function auditListing(input: AuditInput): AuditSummary {
   const hasRelief = Boolean(copyByRule('Снятие когнитивной нагрузки')?.passed);
 
   // 1. Заголовок отличается от конкурентов
-  const isGenericTitle = titlePatterns().some(p => p.test(titleLower));
+  const genericTitle = isGenericTitle(title) || titlePatterns().some(p => p.test(titleLower));
   const titleLength = title.length;
-  const titleHasSpecifics = titleLength > thresholds.titleMin && !isGenericTitle;
+  const specificTitle = titleHasSpecifics(title);
   const titleIsOptimal = titleLength >= thresholds.titleMin && titleLength <= thresholds.titleMax;
-
-  const titlePassed = hasCompetitorAnalysis && titleHasSpecifics;
+  const titlePassed = specificTitle && titleIsOptimal && !genericTitle;
   const titleRule = crit('title-unique');
   results.push({
     criterion: titleRule.title,
     passed: titlePassed,
     score: titlePassed ? 1 : 0,
     recommendation: titlePassed
-      ? 'Отлично! Заголовок конкретный и выделяется среди конкурентов.'
-      : hasCompetitorAnalysis
-        ? titleIsOptimal
-          ? 'Заголовок неплохой, но попробуйте добавить уникальные характеристики или выгоду. Используйте разделители (|, —) для структурирования.'
-          : 'Сделайте заголовок более конкретным: добавьте характеристики, модель, размер. Оптимальная длина — 15-60 символов.'
-        : titleRule.recommendation,
+      ? hasCompetitorAnalysis
+        ? 'Заголовок конкретный: есть характеристики, и вы уже сверили его с конкурентами.'
+        : 'Заголовок конкретный. Следующий шаг из базы знаний: сравните его с 5–10 объявлениями конкурентов.'
+      : genericTitle
+        ? 'Заголовок начинается с общей фразы. Уберите «Продам», «Срочно», «Дёшево» и поставьте модель, размер или состояние.'
+        : 'Сделайте заголовок конкретным: модель, размер, состояние или бренд. Оптимальная длина — 15–60 символов.',
     tip: titleRule.tip,
+    evidence: `Длина ${titleLength}, конкретные признаки: ${specificTitle ? 'есть' : 'нет'}, сравнение с конкурентами: ${hasCompetitorAnalysis ? 'отмечено' : 'не отмечено'}.`,
+    source: knowledgeQuote('checklist', 'title-unique'),
   });
 
   // 2. Фото выделяется в списке
@@ -240,15 +253,18 @@ export function auditListing(input: AuditInput): AuditSummary {
             : `Описание короткое (${descLength} знаков). Добавьте больше информации: характеристики, состояние, комплектацию, условия доставки, гарантии. Оптимально — 500-2000 знаков.`,
       copyHints['description-length'],
       !hasRelief,
-    ),
+    ) + (missingStructureTitles(title, description).length
+      ? ` Не хватает блоков структуры: ${missingStructureTitles(title, description).join('; ')}.`
+      : ' Все 6 блоков структуры объявления на месте.'),
     tip: descriptionRule.tip,
+    evidence: `Знаков: ${descLength}. Пропущено блоков: ${missingStructureTitles(title, description).length}.`,
+    source: knowledgeQuote('ad-structure', 'block-4'),
   });
 
   // 6. В заголовке и описании есть поисковые запросы
-  const titleWords = titleLower.split(/\s+/).filter(w => w.length > thresholds.keywordWordMinLength);
-  const descWords = descLower.split(/\s+/).filter(w => w.length > thresholds.keywordWordMinLength);
-  const titleHasKeywords = titleWords.length >= thresholds.titleKeywordMinWords;
-  const descHasKeywords = descWords.length >= thresholds.descKeywordMinWords;
+  const sharedKeywords = sharedTitleTokens(title, description);
+  const titleHasKeywords = sharedKeywords.length >= 1 || titleLower.split(/\s+/).filter(w => w.length > thresholds.keywordWordMinLength).length >= thresholds.titleKeywordMinWords;
+  const descHasKeywords = sharedKeywords.length >= Math.min(2, thresholds.titleKeywordMinWords);
   const hasKeywordIndicators = matchers.keywordIndicators.some(k => fullText.includes(k));
   const hasBothKeywords = titleHasKeywords && descHasKeywords;
 
@@ -258,18 +274,16 @@ export function auditListing(input: AuditInput): AuditSummary {
     passed: hasBothKeywords,
     score: hasBothKeywords ? 1 : 0,
     recommendation: hasBothKeywords
-      ? hasKeywordIndicators
-        ? 'Отлично! Ключевые слова присутствуют и в заголовке, и в описании. Хорошая SEO-оптимизация.'
-        : 'Ключевые слова есть. Для усиления добавьте синонимы и связанные запросы в описание.'
-      : !titleHasKeywords
-        ? 'Заголовок слишком короткий или не содержит ключевых слов. Добавьте название товара, бренд, модель, основные характеристики — то, что люди вводят в поиск.'
-        : keywordRule.recommendation,
+      ? `Слова из заголовка повторяются в описании: ${sharedKeywords.slice(0, 5).join(', ') || 'заголовок достаточно конкретный'}.`
+      : 'Описание не повторяет поисковые слова заголовка. Перенесите в текст название товара, бренд и главную характеристику.',
     tip: keywordRule.tip,
+    evidence: sharedKeywords.length ? `Совпали: ${sharedKeywords.join(', ')}.` : 'Общих значимых слов между заголовком и описанием нет.',
+    source: knowledgeQuote('checklist', 'keywords'),
   });
 
   // 7. Есть призыв к действию (CTA)
-  const foundCTA = matchers.ctaPhrases.filter(phrase => fullText.includes(phrase));
-  const hasCTA = foundCTA.length > 0;
+  const foundCTA = matchers.ctaPhrases.filter(phrase => fullText.includes(phrase) && !['торг', 'скидка', 'акция', 'подарок', 'бесплатная доставка'].includes(phrase));
+  const hasCTA = hasActionCta(title + ' ' + description) || foundCTA.length > 0;
 
   const ctaRule = crit('cta');
   results.push({
@@ -290,7 +304,7 @@ export function auditListing(input: AuditInput): AuditSummary {
 
   // 8. Цена аргументирована
   const foundPriceArg = matchers.priceArgPhrases.filter(phrase => descLower.includes(phrase));
-  const hasPriceArg = hasPriceJustification || foundPriceArg.length >= thresholds.priceArgMinPhrases;
+  const hasPriceArg = hasPriceJustification || hasPriceReason(description);
 
   const priceArgRule = crit('price-argument');
   results.push({
@@ -303,11 +317,13 @@ export function auditListing(input: AuditInput): AuditSummary {
         : 'Цена обоснована. Для усиления добавьте конкретику: что входит в стоимость, какие преимущества получает покупатель.'
       : priceArgRule.recommendation,
     tip: priceArgRule.tip,
+    evidence: hasPriceReason(description) ? 'В тексте есть формула «цена, потому что…» или «в стоимость входит».' : 'Формулы аргументации цены в описании нет.',
+    source: knowledgeQuote('checklist', 'price-argument'),
   });
 
   // 9. Говорится о выгодах покупателя
   const foundBenefits = matchers.buyerBenefitPhrases.filter(phrase => descLower.includes(phrase));
-  const hasBuyerBenefits = foundBenefits.length >= thresholds.benefitMinPhrases;
+  const hasBuyerBenefits = hasBuyerFocus(description);
 
   const benefitRule = crit('buyer-benefits');
   results.push({

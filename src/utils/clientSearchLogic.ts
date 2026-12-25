@@ -8,6 +8,8 @@ import {
   getToneRules,
   type ClientToneAction,
 } from './knowledgeRules';
+import { auditListing } from './auditLogic';
+import { isGenericTitle, titleHasSpecifics } from './knowledgeBrain';
 
 export type ClientCategory = 'товар' | 'услуга';
 
@@ -120,6 +122,35 @@ function fitWithEndQuestion(body: string, maxLength: number, question: string): 
   return `${body.slice(0, maxLength - 1).trimEnd()}…`;
 }
 
+export function detectClientProblems(adText: string): ClientProblem[] {
+  const text = adText.trim();
+  if (!text) return [];
+  const [firstLine, ...rest] = text.split(/\n+/);
+  const title = firstLine.trim();
+  const description = rest.join('\n').trim() || text;
+  const audit = auditListing({
+    title,
+    description,
+    photoCount: 5,
+    price: /\d[\d\s]{2,}/.test(text) ? '1' : '',
+    hasPriceJustification: false,
+    hasUniquePhoto: true,
+    hasCompetitorAnalysis: false,
+  });
+  const failed = new Set(audit.results.filter((item) => !item.passed).map((item) => item.criterion));
+  const found: ClientProblem[] = [];
+  if (!titleHasSpecifics(title) || isGenericTitle(title) || [...failed].some((item) => item.includes('Заголовок'))) found.push('bad-title');
+  if (!/\d[\d\s]{2,}/.test(text)) found.push('no-price');
+  if ([...failed].some((item) => item.includes('призыв') || item.includes('CTA'))) found.push('no-cta');
+  if ([...failed].some((item) => item.includes('выгод'))) found.push('no-benefits');
+  if ([...failed].some((item) => item.includes('аргумент'))) found.push('no-price-argument');
+  return found;
+}
+
+function resolvedProblems(input: ClientSearchInput): ClientProblem[] {
+  return [...new Set([...detectClientProblems(input.clientAdText), ...input.problems])];
+}
+
 function pickProblems(problems: ClientProblem[], limit = 3): string[] {
   return problems.slice(0, limit).map((p) => PROBLEM_LABELS[p]);
 }
@@ -182,7 +213,7 @@ function buildAvitoVariant(
   tone: Tone,
   accent: 'problems' | 'price' | 'photo' | 'title'
 ): string {
-  const problems = pickProblems(input.problems, 3);
+  const problems = pickProblems(resolvedProblems(input), 3);
   const problemsText = formatProblems(problems);
   const cw = copyBits();
   const parts: string[] = [];
@@ -260,7 +291,7 @@ function buildMessengerVariant(
   tone: Tone,
   accent: 'problems' | 'price' | 'photo'
 ): string {
-  const problems = pickProblems(input.problems, 3);
+  const problems = pickProblems(resolvedProblems(input), 3);
   const problemsText = formatProblems(problems);
 
   const cw = copyBits();
@@ -324,7 +355,7 @@ function buildCallVariant(
   tone: Tone,
   accent: 'problems' | 'price' | 'photo'
 ): string {
-  const problems = pickProblems(input.problems, 3);
+  const problems = pickProblems(resolvedProblems(input), 3);
   const problemsText = formatProblems(problems);
 
   const cw = copyBits();

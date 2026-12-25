@@ -146,7 +146,10 @@ export function compareWithCompetitors(input: CompetitorComparisonInput): Compet
     .slice(0, maxKeywords);
 
   const avgTitleLength = offers.reduce((sum, offer) => sum + offer.title.length, 0) / offers.length;
-  const recommendations: string[] = [priceVerdict];
+  const recommendations: string[] = [
+    'По базе знаний: изучите выдачу, сравните свою карточку с конкурентами и только потом меняйте заголовок и цену.',
+    priceVerdict,
+  ];
 
   if (missingKeywords.length > 0) {
     recommendations.push(

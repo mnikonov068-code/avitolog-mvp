@@ -157,7 +157,9 @@ export function parseCompetitors(
   const missingKeywords = sharedWords.filter((w) => !userWords.has(w));
 
   // Рекомендации
-  const recommendations: string[] = [];
+  const recommendations: string[] = [
+    'По базе знаний: сначала изучите конкурентов, затем сравните свою карточку и оптимизируйте заголовок, цену и фото.',
+  ];
 
   if (prices.length > 0) {
     recommendations.push(parserText('median', { median: med, min, max }));

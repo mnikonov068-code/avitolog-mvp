@@ -131,6 +131,9 @@ export default function KnowledgeBase({
     <div className="space-y-6">
       {/* Поиск + фильтры */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5">
+        <p className="text-sm text-gray-600 mb-4">
+          Аудит, генератор, сравнение конкурентов, парсинг и поиск клиентов берут правила из этих карточек: чек-лист, структура из 6 блоков и копирайтинг.
+        </p>
         <label className="block text-sm text-gray-700 mb-2">
           Поиск по базе знаний
         </label>
